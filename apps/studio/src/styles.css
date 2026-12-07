@@ -1,0 +1,663 @@
+:root {
+  color-scheme: light;
+  --desk: #e7e1d6;
+  --panel: #f6f2ea;
+  --ink: #2a2826;
+  --muted: #7b756b;
+  --line: #d3ccbf;
+  --accent: #3e9b55;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--desk);
+  color: var(--ink);
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.chip {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--muted);
+}
+
+.chip:focus-visible,
+.toggle input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.chip.active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.seed {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress {
+  height: 3px;
+  background: var(--line);
+}
+
+.bar {
+  height: 100%;
+  background: var(--accent);
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 20px;
+}
+
+/* The canvas keeps its own aspect ratio and shrinks to fit this box. */
+.sheet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.sheet canvas {
+  border-radius: 2px;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 12%),
+    0 12px 32px rgb(0 0 0 / 14%);
+}
+
+/* Laid exactly over the canvas; sizes inside it are in fractions of the sheet. */
+.paper {
+  position: absolute;
+  container-type: size;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* The painter's greeting, in a pointed-pen script, signed across the snow. */
+.greeting {
+  position: absolute;
+  /* Beside the foot of the tree: the tree stands on an upright 4:5 patch in the middle of the sheet. */
+  left: calc(50cqw - 37cqh);
+  bottom: 1.6cqh;
+  margin: 0;
+  font-family: 'Pinyon Script', cursive;
+  font-size: 7.7cqh;
+  line-height: 1;
+  white-space: nowrap;
+  color: #fbf7ff;
+  text-shadow:
+    0 0 0.5cqh rgb(255 255 255 / 55%),
+    0 0 2cqh rgb(214 190 255 / 45%);
+  transition: clip-path 160ms linear;
+}
+
+.error {
+  position: absolute;
+  inset: auto 20px 20px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fde8e6;
+  color: #9b241b;
+  font-size: 14px;
+}
+
+/* The sheet answers to touch and drag itself; the browser must not scroll or zoom it away. */
+.sheet {
+  touch-action: none;
+}
+
+.sheet canvas {
+  cursor: pointer;
+}
+
+/* Ornaments to hang, along the bottom. */
+.tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+.shelf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ornament {
+  width: 44px;
+  height: 44px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #2a2633;
+  cursor: grab;
+  touch-action: none;
+}
+
+.ornament:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+.ornament:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ornament:disabled,
+.chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sticker-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.hint {
+  flex: 1;
+  min-width: 12em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* The ornament in hand: it follows the pointer, centred on it, and never takes a click. */
+.carried {
+  position: fixed;
+  z-index: 10;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 35%));
+  cursor: grabbing;
+}
+
+/* Text the maker types: the greeting, and words hidden in an ornament. */
+.field {
+  width: 11em;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+
+.field.wide {
+  flex: 1;
+  min-width: 12em;
+  width: auto;
+}
+
+.field:focus-visible,
+.toggle select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.field:disabled {
+  opacity: 0.5;
+}
+
+.toggle select {
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+}
+
+.ornament.still {
+  flex: none;
+  cursor: default;
+}
+
+.greeting {
+  font-family: 'Pinyon Script', 'KaiTi', 'STKaiti', 'Kaiti SC', cursive;
+}
+
+/* Words found inside an ornament: a small Christmas card in the middle of the sheet. */
+.veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 46%, rgb(10 6 14 / 62%), rgb(10 6 14 / 30%) 60%, transparent 85%);
+  animation: veil-in 260ms ease-out;
+}
+
+.note {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: max-content;
+  min-width: 34cqh;
+  max-width: min(64cqh, 86cqw);
+  padding: 6.4cqh 5cqh 0;
+  transform: translate(-50%, -50%) rotate(-1.5deg);
+  border: 0.9cqh solid #b3202a;
+  border-radius: 1.4cqh;
+  background:
+    radial-gradient(circle at 12% 18%, rgb(201 162 74 / 10%) 0 1.2cqh, transparent 1.3cqh),
+    radial-gradient(circle at 86% 70%, rgb(179 32 42 / 7%) 0 1.6cqh, transparent 1.7cqh),
+    #fffaf0;
+  /* A fine gold line just inside the red. */
+  box-shadow:
+    inset 0 0 0 0.35cqh #fffaf0,
+    inset 0 0 0 0.6cqh #c9a24a,
+    0 1.4cqh 4.5cqh rgb(0 0 0 / 55%);
+  color: #3a2420;
+  text-align: center;
+  overflow: visible;
+  animation: note-in 300ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.note p {
+  margin: 0;
+}
+
+.holly {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 13cqh;
+  transform: translate(-50%, -62%);
+  filter: drop-shadow(0 0.4cqh 0.6cqh rgb(0 0 0 / 30%));
+}
+
+.flake {
+  position: absolute;
+  width: 3.4cqh;
+  color: #c9a24a;
+  opacity: 0.75;
+}
+
+.flake.a {
+  left: 2.2cqh;
+  top: 2.2cqh;
+}
+
+.flake.b {
+  right: 2.2cqh;
+  top: 2.2cqh;
+}
+
+.note-title {
+  color: #b3202a;
+  font-size: 2.3cqh;
+  letter-spacing: 0.5em;
+  text-indent: 0.5em;
+}
+
+.note-title::after {
+  content: '';
+  display: block;
+  width: 9cqh;
+  height: 0.25cqh;
+  margin: 1.4cqh auto 2.2cqh;
+  background: linear-gradient(90deg, transparent, #c9a24a, transparent);
+}
+
+.note-text {
+  font-family: 'KaiTi', 'STKaiti', 'Kaiti SC', 'Pinyon Script', cursive;
+  font-size: 4.4cqh;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.note-hint {
+  margin-top: 2.4cqh !important;
+  color: #a08a78;
+  font-size: 1.9cqh;
+}
+
+/* The foot of the card: candy-cane stripes. */
+.note-foot {
+  height: 2.4cqh;
+  margin: 1.6cqh -5cqh 0;
+  border-radius: 0 0 0.5cqh 0.5cqh;
+  background: repeating-linear-gradient(-45deg, #b3202a 0 1.4cqh, #fffaf0 1.4cqh 2.8cqh);
+}
+
+@keyframes veil-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes note-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -42%) rotate(-4deg) scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note,
+  .veil {
+    animation: none;
+  }
+}
+
+/* Full screen: nothing but the picture, on black. */
+.stage:fullscreen {
+  padding: 0;
+  background: #000;
+}
+
+.stage:fullscreen .sheet canvas {
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.leave {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  opacity: 0.35;
+}
+
+.leave:hover,
+.leave:focus-visible {
+  opacity: 1;
+}
+
+/* The one thing the maker is here to do in the end. */
+.chip.send:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+a.chip {
+  text-decoration: none;
+}
+
+.chip.make {
+  margin-left: auto;
+}
+
+/* A line of news under the toolbar: the link was copied, or could not be. */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 8px 16px;
+  background: #eef6ee;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+/* The picture, with the maker's panel beside it. */
+.work {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.work .stage {
+  min-width: 0;
+}
+
+.panel {
+  flex: none;
+  width: 264px;
+  padding: 12px 14px 20px;
+  overflow-y: auto;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.panel section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.panel .field {
+  width: 100%;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.row > span {
+  flex: none;
+  width: 5em;
+}
+
+.row input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.row output {
+  flex: none;
+  width: 2.4em;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.row.check {
+  cursor: pointer;
+}
+
+input[type='color'] {
+  flex: none;
+  width: 34px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.link {
+  margin-left: auto;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.link:disabled {
+  color: var(--line);
+  cursor: default;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.chip.small {
+  padding: 3px 10px;
+  font-size: 13px;
+}
+
+.scheme {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.scheme.active {
+  border-color: var(--ink);
+}
+
+.scheme i {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+}
+
+.scheme b {
+  width: 16px;
+  height: 20px;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.dot {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.dot.active {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.tip {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* The greeting: placed by the maker, who can drag it about. */
+.greeting {
+  bottom: auto;
+  transform: translateY(-100%);
+}
+
+.greeting.movable {
+  pointer-events: auto;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.tray.editing .row {
+  flex: 1 1 150px;
+  max-width: 220px;
+}
+
+.tray.editing .row > span {
+  width: auto;
+}
+
+@media (max-width: 760px) {
+  .work {
+    flex-direction: column;
+  }
+
+  .panel {
+    width: auto;
+    max-height: 40%;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}

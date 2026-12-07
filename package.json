@@ -1,0 +1,27 @@
+{
+  "name": "christmastree-2d",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Hand-drawn style 2D Christmas tree you can customise, animate and share.",
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w apps/studio",
+    "build": "npm run build -w apps/studio",
+    "test": "vitest run",
+    "typecheck": "tsc -p packages/engine --noEmit && tsc -p apps/studio --noEmit",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

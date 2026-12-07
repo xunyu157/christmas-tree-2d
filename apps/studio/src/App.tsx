@@ -1,0 +1,900 @@
+import {
+  createDefaultDocument,
+  createDefaultRegistry,
+  findHotspots,
+  TreeView,
+  type PlacedObject,
+  type TreeDocument,
+} from '@christmastree-2d/engine';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import '@fontsource/pinyon-script/latin-400.css';
+import {
+  DEFAULT_GREETING,
+  DEFAULT_LOOK,
+  DEFAULT_SCENE,
+  dress,
+  FONTS,
+  inkLength,
+  luminance,
+  NOTE_MAX,
+  ownOf,
+  readLook,
+  readScene,
+  type Drawn,
+  type SceneChoice,
+  type TreeLook,
+} from './choices';
+import { Customize } from './Customize';
+import { NoteCard } from './NoteCard';
+import { boughs, rehang } from './rehang';
+import { CARD_MAX, CARD_PREFIX, pack, unpack } from './share';
+import { StickerIcon } from './StickerIcon';
+
+const prefersReducedMotion = (): boolean =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const randomSeed = (): number => Math.floor(Math.random() * 1_000_000);
+
+const SCENE_KEY = 'christmastree-2d:scene:v1';
+const LOOK_KEY = 'christmastree-2d:look:v1';
+
+function loadScene(): SceneChoice {
+  try {
+    return readScene(JSON.parse(window.localStorage.getItem(SCENE_KEY) ?? '{}'));
+  } catch {
+    return DEFAULT_SCENE;
+  }
+}
+
+function loadLook(): TreeLook {
+  try {
+    return readLook(JSON.parse(window.localStorage.getItem(LOOK_KEY) ?? '{}'));
+  } catch {
+    return DEFAULT_LOOK;
+  }
+}
+
+/** A value that follows `value` once it has stopped changing for `ms`: a slider being dragged repaints once, not sixty times. */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+const ORNAMENT_COLOURS = ['#fffaf0', '#ffb3d1', '#a8d4ff', '#ffe08a', '#f08fb8', '#f2c867', '#9db8f2', '#e2493f', '#58b876'];
+
+/** The share of the drawing time left for the writing. */
+const WRITING = 0.1;
+
+/** What is on offer in the tray: a sticker, in a colour. */
+interface TrayItem {
+  key: string;
+  sticker: string;
+  color?: string;
+  name: string;
+}
+
+const TRAY: readonly TrayItem[] = [
+  { key: 'light-white', sticker: 'light', color: '#fffaf0', name: '白光球' },
+  { key: 'light-pink', sticker: 'light', color: '#ffb3d1', name: '粉光球' },
+  { key: 'light-blue', sticker: 'light', color: '#a8d4ff', name: '蓝光球' },
+  { key: 'light-gold', sticker: 'light', color: '#ffe08a', name: '金光球' },
+  { key: 'star', sticker: 'star', name: '小星星' },
+  { key: 'bow', sticker: 'bow', name: '蝴蝶结' },
+  { key: 'bell', sticker: 'bell', name: '铃铛' },
+  { key: 'gift', sticker: 'gift', name: '礼物' },
+];
+
+/** A finger has to travel this far (px) before a press counts as a drag. */
+const DRAG_SLOP = 7;
+const STORAGE_KEY = 'christmastree-2d:hung:v2';
+/** Ornaments hung when the sheet was upright (800 wide): they sit this much further right on the wide one. */
+const OLD_STORAGE_KEY = 'christmastree-2d:hung:v1';
+const OLD_SHIFT = 489;
+
+interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Something being carried by the pointer: a new ornament from the tray, or one lifted off the tree. */
+interface Carried {
+  sticker: string;
+  color?: string;
+  size: number;
+  /** Set when it was lifted off the tree: it goes back under the same id. */
+  from?: PlacedObject;
+  x: number;
+  y: number;
+}
+
+function isPlaced(o: unknown): o is PlacedObject {
+  if (typeof o !== 'object' || o === null) return false;
+  const p = o as Partial<PlacedObject>;
+  return (
+    typeof p.id === 'string' &&
+    typeof p.sticker === 'string' &&
+    Number.isFinite(p.x) &&
+    Number.isFinite(p.y) &&
+    Number.isFinite(p.size) &&
+    Number.isInteger(p.seed) &&
+    (p.note === undefined || typeof p.note === 'string') &&
+    (p.rotation === undefined || Number.isFinite(p.rotation)) &&
+    (p.color === undefined || typeof p.color === 'string')
+  );
+}
+
+function loadHung(): PlacedObject[] {
+  try {
+    const now = window.localStorage.getItem(STORAGE_KEY);
+    if (now !== null) {
+      const raw: unknown = JSON.parse(now);
+      return Array.isArray(raw) ? raw.filter(isPlaced) : [];
+    }
+    const old: unknown = JSON.parse(window.localStorage.getItem(OLD_STORAGE_KEY) ?? '[]');
+    return Array.isArray(old) ? old.filter(isPlaced).map((o) => ({ ...o, x: o.x + OLD_SHIFT })) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** `?seed=123&theme=pixel` pins the picture, which makes a result easy to share or re-check. */
+function initialState(themeIds: readonly string[]): { seed: number; theme: string } {
+  const query = new URLSearchParams(window.location.search);
+  const seed = Number.parseInt(query.get('seed') ?? '', 10);
+  const theme = query.get('theme') ?? '';
+  return {
+    seed: Number.isFinite(seed) ? seed : 20261225,
+    theme: themeIds.includes(theme) ? theme : 'oil',
+  };
+}
+
+export function App() {
+  const registry = useMemo(() => createDefaultRegistry(), []);
+  const themes = useMemo(() => registry.listThemes(), [registry]);
+  const initial = useMemo(() => initialState(themes.map((t) => t.id)), [themes]);
+
+  const hostRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  const viewRef = useRef<TreeView | null>(null);
+  const shownSeed = useRef<number | null>(null);
+  /** The ornament whose painting should be watched on the next redraw. */
+  const paintFrom = useRef<string | null>(null);
+  /** A press on the sheet that may yet turn into a drag. */
+  const press = useRef<{ x: number; y: number; object?: PlacedObject } | null>(null);
+  /** What the pointer is carrying, for the handlers that outlive a render. */
+  const carrying = useRef<Carried | null>(null);
+
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [theme, setTheme] = useState(initial.theme);
+  const [seed, setSeed] = useState(initial.seed);
+  const [boil, setBoil] = useState(() => !prefersReducedMotion());
+  const [progress, setProgress] = useState(0);
+  const [paper, setPaper] = useState<Box | null>(null);
+  const [hung, setHung] = useState<PlacedObject[]>(loadHung);
+  const [carried, setCarried] = useState<Carried | null>(null);
+  /** Once the picture has been drawn through, the greeting stays written. */
+  const [signed, setSigned] = useState(false);
+  const [scene, setScene] = useState<SceneChoice>(loadScene);
+  const [look, setLook] = useState<TreeLook>(loadLook);
+  const [panel, setPanel] = useState(() => window.innerWidth >= 900);
+  const paperRef = useRef<HTMLDivElement>(null);
+  /** Making the card, or seeing it as the one who receives it will. */
+  const [viewing, setViewing] = useState(false);
+  /** The hung ornament whose hidden words are being written. */
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  /** Hidden words brought to light by a touch. */
+  const [opened, setOpened] = useState<string | null>(null);
+  const [full, setFull] = useState(false);
+  /** A card that came in a link: still being unpacked, shown, or there is none and this is the maker's own tree. */
+  const [card, setCard] = useState<'opening' | 'shown' | 'none'>(() =>
+    window.location.hash.startsWith(CARD_PREFIX) ? 'opening' : 'none',
+  );
+  const received = card === 'shown';
+  /** What came of asking for a link to share. */
+  const [shared, setShared] = useState<{ text: string; link?: string } | null>(null);
+
+  // Open the card in the address, if there is one. Whatever it holds is checked like anything from outside.
+  useEffect(() => {
+    // A card pasted into a tab that is already open, whatever it was showing: start afresh with it.
+    const again = (): void => {
+      if (window.location.hash.startsWith(CARD_PREFIX)) window.location.reload();
+    };
+    window.addEventListener('hashchange', again);
+    if (!window.location.hash.startsWith(CARD_PREFIX)) {
+      return () => window.removeEventListener('hashchange', again);
+    }
+    let cancelled = false;
+    unpack(window.location.hash.slice(CARD_PREFIX.length))
+      .then((value) => {
+        if (cancelled) return;
+        const raw = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+        const themeId = typeof raw.t === 'string' && themes.some((t) => t.id === raw.t) ? raw.t : null;
+        if (!Number.isInteger(raw.s) || themeId === null) throw new Error('not a card');
+        setSeed(raw.s as number);
+        setTheme(themeId);
+        setScene(readScene(raw.c));
+        setLook(readLook(raw.k));
+        setHung(
+          (Array.isArray(raw.h) ? raw.h : [])
+            .filter(isPlaced)
+            .filter((o) => registry.listStickers().some((s) => s.id === o.sticker))
+            .slice(0, 80)
+            .map((o) => (o.note ? { ...o, note: o.note.slice(0, NOTE_MAX) } : o)),
+        );
+        setViewing(true);
+        setCard('shown');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCard('none');
+        setShared({ text: '这个链接打不开，可能没有复制完整。下面是你自己的树。' });
+      });
+    return () => {
+      cancelled = true;
+      window.removeEventListener('hashchange', again);
+    };
+  }, [themes, registry]);
+
+  const share = async (): Promise<void> => {
+    try {
+      const kept = chosen ? hung.map((o) => (o.id === chosen && draft.trim() ? { ...o, note: draft.trim().slice(0, NOTE_MAX) } : o)) : hung;
+      const code = await pack({ v: 2, s: seed, t: theme, c: scene, k: look, h: kept });
+      const link = `${window.location.origin}${window.location.pathname}${CARD_PREFIX}${code}`;
+      if (code.length > CARD_MAX) {
+        setShared({ text: '装饰和藏的话太多，链接太长了，有的聊天软件会截断。可以少挂几件再试。', link });
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(link);
+        setShared({ text: '链接已复制，发给对方就能看到这棵树。' });
+      } catch {
+        setShared({ text: '没能自动复制，请手动复制这个链接：', link });
+      }
+    } catch {
+      setShared({ text: '这个浏览器做不了分享链接。' });
+    }
+  };
+
+  useEffect(() => {
+    const changed = (): void => setFull(document.fullscreenElement !== null);
+    document.addEventListener('fullscreenchange', changed);
+    return () => document.removeEventListener('fullscreenchange', changed);
+  }, []);
+
+  const toggleFull = (): void => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void stageRef.current?.requestFullscreen().catch(() => undefined);
+  };
+
+  // Create the view once. The flag covers React's double-invoked effects in development.
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+    let view: TreeView | undefined;
+
+    TreeView.create(host, { registry, speed: 1.8, onProgress: setProgress })
+      .then((created) => {
+        if (cancelled) {
+          created.destroy();
+          return;
+        }
+        view = created;
+        viewRef.current = created;
+        // Handy when poking at the engine from the browser console.
+        if (import.meta.env.DEV) Object.assign(window, { __treeView: created });
+        setReady(true);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
+      });
+
+    return () => {
+      cancelled = true;
+      view?.destroy();
+      viewRef.current = null;
+      shownSeed.current = null;
+      setReady(false);
+    };
+  }, [registry]);
+
+  const base = useMemo(() => createDefaultDocument({ seed, theme }), [seed, theme]);
+  const own = useMemo(() => ownOf(base, registry), [base, registry]);
+  // Only what changes the painting: moving the greeting about must not repaint the tree.
+  const { snow, bokeh, ground, stars, moon, farTrees, paper: sheetColour } = scene;
+  const drawn = useMemo<Drawn>(
+    () => ({ snow, bokeh, ground, stars, moon, farTrees, paper: sheetColour }),
+    [snow, bokeh, ground, stars, moon, farTrees, sheetColour],
+  );
+
+  // The tree, with whatever has been hung on it laid over the top.
+  const composed = useMemo<TreeDocument>(() => {
+    const doc = dress(base, drawn, look, registry);
+    return { ...doc, layers: [...doc.layers, { type: 'objects', items: hung }] };
+  }, [base, drawn, look, hung, registry]);
+  const picture = useSettled(composed, 70);
+
+  /** Show another tree (or the same one in another look), bringing the ornaments along with it. */
+  const retree = (nextSeed: number, nextTheme: string): void => {
+    // Colours are chosen for one look; in another they would be somebody else's palette.
+    const keepColours = nextTheme === theme;
+    const nextLook = keepColours ? look : { ...look, leaf: null, star: null, lights: null };
+    const nextScene = keepColours ? scene : { ...scene, paper: null, greet: { ...scene.greet, color: null } };
+    try {
+      const { greet: _greet, ...nextDrawn } = nextScene;
+      void _greet;
+      const next = dress(createDefaultDocument({ seed: nextSeed, theme: nextTheme }), nextDrawn, nextLook, registry);
+      setHung((items) => rehang(items, boughs(viewRef.current?.spots ?? []), boughs(findHotspots(next, registry))));
+    } catch {
+      // The ornaments simply stay where they are.
+    }
+    setLook(nextLook);
+    setScene(nextScene);
+    setSeed(nextSeed);
+    setTheme(nextTheme);
+  };
+
+  // A new tree is drawn stroke by stroke. Changing only the medium re-renders
+  // the same tree at once, because the drawing itself has not changed; and a
+  // newly hung ornament is painted on while everything else stays as it was.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!ready || !view || card === 'opening') return;
+    // Nothing has been shown yet and the picture is still catching up with what was just
+    // opened (a card from a link): wait for it, or the wrong tree would be drawn first and
+    // the right one would then appear all at once instead of being painted.
+    if (shownSeed.current === null && picture !== composed) return;
+    const watch = paintFrom.current;
+    paintFrom.current = null;
+    try {
+      if (shownSeed.current !== picture.seed) {
+        setSigned(false);
+        view.setDocument(picture);
+      } else if (watch !== null) {
+        view.setDocument(picture, { from: watch });
+      } else {
+        view.setDocument(picture, { animate: false });
+      }
+      shownSeed.current = picture.seed;
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }, [ready, picture, composed, card]);
+
+  useEffect(() => {
+    if (ready && viewRef.current) viewRef.current.boil = boil;
+  }, [ready, boil]);
+
+  useEffect(() => {
+    if (progress >= 1) setSigned(true);
+  }, [progress]);
+
+  // Someone else's card is only looked at: it never replaces the tree this browser's owner is making.
+  useEffect(() => {
+    if (card !== 'none') return;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(hung));
+    } catch {
+      // Storage full or switched off: the ornaments simply last until the page is closed.
+    }
+  }, [hung, card]);
+
+  useEffect(() => {
+    if (card !== 'none') return;
+    try {
+      window.localStorage.setItem(SCENE_KEY, JSON.stringify(scene));
+    } catch {
+      // As above.
+    }
+  }, [scene, card]);
+
+  useEffect(() => {
+    if (card !== 'none') return;
+    try {
+      window.localStorage.setItem(LOOK_KEY, JSON.stringify(look));
+    } catch {
+      // As above.
+    }
+  }, [look, card]);
+
+  // An ornament that has gone takes its editor and its opened note with it.
+  const chosenObject = chosen ? hung.find((o) => o.id === chosen) : undefined;
+  useEffect(() => {
+    if (chosen && !chosenObject && !carrying.current) setChosen(null);
+  }, [chosen, chosenObject]);
+
+  const keepNote = useCallback((id: string, text: string): void => {
+    const note = text.trim().slice(0, NOTE_MAX);
+    setHung((items) =>
+      items.map((o) => {
+        if (o.id !== id || (o.note ?? '') === note) return o;
+        const rest: PlacedObject = { ...o };
+        delete rest.note;
+        return note ? { ...rest, note } : rest;
+      }),
+    );
+  }, []);
+
+  // To whoever receives it: now and then an ornament with words in it gives a glint.
+  useEffect(() => {
+    if (!viewing || !ready) return;
+    const timer = window.setInterval(() => {
+      const hiding = hung.filter((o) => o.note);
+      const one = hiding[Math.floor(Math.random() * hiding.length)];
+      if (one && !document.hidden) viewRef.current?.touch(one.x, one.y);
+    }, 5200);
+    return () => window.clearInterval(timer);
+  }, [viewing, ready, hung]);
+
+  // Where the sheet of paper sits on the stage, so words can be laid over it.
+  useEffect(() => {
+    const host = hostRef.current;
+    const canvas = host?.querySelector('canvas');
+    if (!ready || !host || !canvas) return;
+    const measure = (): void => {
+      const outer = host.getBoundingClientRect();
+      const inner = canvas.getBoundingClientRect();
+      setPaper({
+        left: inner.left - outer.left + host.offsetLeft,
+        top: inner.top - outer.top + host.offsetTop,
+        width: inner.width,
+        height: inner.height,
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [ready]);
+
+  /** Screen pixels per document unit, for showing a carried ornament at its true size. */
+  const scale = paper ? paper.width / picture.canvas.width : 1;
+  const finished = signed || progress >= 1;
+
+  /** Is this point of the page over the sheet? If so, where on the document. */
+  const onSheet = useCallback((clientX: number, clientY: number) => {
+    const view = viewRef.current;
+    if (!view) return null;
+    const rect = view.canvas.getBoundingClientRect();
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
+    return view.toDocument(clientX, clientY);
+  }, []);
+
+  const carry = useCallback((next: Carried | null): void => {
+    carrying.current = next;
+    setCarried(next);
+  }, []);
+
+  // While something is carried, follow the pointer wherever it goes, and let go on release.
+  const isCarrying = carried !== null;
+  useEffect(() => {
+    if (!isCarrying) return;
+    const move = (e: PointerEvent): void => {
+      const now = carrying.current;
+      if (now) carry({ ...now, x: e.clientX, y: e.clientY });
+    };
+    const drop = (e: PointerEvent): void => {
+      const held = carrying.current;
+      carry(null);
+      if (!held) return;
+      const at = onSheet(e.clientX, e.clientY);
+      // Let go off the sheet: a new one goes back to the tray, a lifted one is taken off the tree.
+      if (!at) return;
+      const object: PlacedObject = held.from
+        ? { ...held.from, x: at.x, y: at.y }
+        : {
+            id: `o${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
+            sticker: held.sticker,
+            x: at.x,
+            y: at.y,
+            size: held.size,
+            ...(held.color ? { color: held.color } : {}),
+            seed: randomSeed(),
+          };
+      paintFrom.current = object.id;
+      setHung((items) => [...items.filter((o) => o.id !== object.id), object]);
+    };
+    const cancel = (): void => {
+      // Interrupted (a call, a gesture the system took over): put a lifted ornament back.
+      const back = carrying.current?.from;
+      carry(null);
+      if (back) setHung((items) => [...items, back]);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', drop);
+    window.addEventListener('pointercancel', cancel);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', drop);
+      window.removeEventListener('pointercancel', cancel);
+    };
+  }, [isCarrying, carry, onSheet]);
+
+  const pickFromTray = (item: TrayItem, e: ReactPointerEvent): void => {
+    if (!finished) return;
+    e.preventDefault();
+    carry({
+      sticker: item.sticker,
+      ...(item.color ? { color: item.color } : {}),
+      size: registry.sticker(item.sticker).size,
+      x: e.clientX,
+      y: e.clientY,
+    });
+  };
+
+  const pressSheet = (e: ReactPointerEvent): void => {
+    const view = viewRef.current;
+    const at = onSheet(e.clientX, e.clientY);
+    if (!view || !at) return;
+    const spot = view.hitTest(at.x, at.y);
+    const object = spot?.object ? hung.find((o) => o.id === spot.object) : undefined;
+    setOpened(null);
+    press.current = { x: e.clientX, y: e.clientY, ...(object ? { object } : {}) };
+  };
+
+  const moveOverSheet = (e: ReactPointerEvent): void => {
+    const held = press.current;
+    if (!held?.object || carrying.current || !finished || viewing) return;
+    if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < DRAG_SLOP) return;
+    // Lifted off the tree: it leaves the picture and rides with the pointer.
+    const object = held.object;
+    press.current = null;
+    setHung((items) => items.filter((o) => o.id !== object.id));
+    carry({
+      sticker: object.sticker,
+      ...(object.color ? { color: object.color } : {}),
+      size: object.size,
+      from: object,
+      x: e.clientX,
+      y: e.clientY,
+    });
+  };
+
+  const releaseSheet = (e: ReactPointerEvent): void => {
+    const held = press.current;
+    press.current = null;
+    if (!held || carrying.current) return;
+    // A press that never became a drag is a touch: whatever is there answers.
+    const at = onSheet(e.clientX, e.clientY);
+    if (!at) return;
+    viewRef.current?.touch(at.x, at.y);
+    const object = held.object;
+    if (viewing) {
+      if (object?.note) setOpened(object.note);
+    } else if (object && finished) {
+      if (chosen && chosen !== object.id) keepNote(chosen, draft);
+      setChosen(object.id);
+      setDraft(object.note ?? '');
+    } else if (chosen) {
+      keepNote(chosen, draft);
+      setChosen(null);
+    }
+  };
+
+  const greet = scene.greet;
+  const greeting = greet.on ? greet.text.trim() || DEFAULT_GREETING : undefined;
+  const dark = luminance(picture.theme.palette.paper) < 0.4;
+  const ink = greet.color ?? (dark ? '#fbf7ff' : '#2a2826');
+  // In hundredths of the sheet's height, so it keeps its size beside the tree on any width of sheet.
+  const greetingSize = (greeting ? Math.min(7.7, 120 / Math.max(1, inkLength(greeting))) : 7.7) * greet.size;
+
+  /** Drag the greeting to where it should be written. */
+  const moveGreeting = (e: ReactPointerEvent<HTMLParagraphElement>): void => {
+    const sheet = paperRef.current?.getBoundingClientRect();
+    if (viewing || !sheet) return;
+    e.preventDefault();
+    const words = e.currentTarget.getBoundingClientRect();
+    const dx = e.clientX - words.left;
+    const dy = e.clientY - words.bottom;
+    const move = (m: PointerEvent): void => {
+      const x = Math.min(0.95, Math.max(0, (m.clientX - dx - sheet.left) / sheet.width));
+      const y = Math.min(1, Math.max(0.05, (m.clientY - dy - sheet.top) / sheet.height));
+      setScene((now) => ({ ...now, greet: { ...now.greet, x, y } }));
+    };
+    const stop = (): void => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+  };
+
+  /** Change the ornament being edited. */
+  const reshape = (patch: Partial<PlacedObject>): void => {
+    if (!chosen) return;
+    setHung((items) => items.map((o) => (o.id === chosen ? { ...o, ...patch } : o)));
+  };
+
+  // Written from left to right over the last stretch of the drawing.
+  const written = signed ? 1 : Math.min(1, Math.max(0, (progress - (1 - WRITING)) / WRITING));
+
+  return (
+    <main className="app">
+      {received ? (
+        <header className="toolbar">
+          <span className="label">有人送了你一棵圣诞树</span>
+          <div className="group">
+            <button
+              type="button"
+              className="chip"
+              onClick={() => {
+                setSigned(false);
+                setOpened(null);
+                viewRef.current?.replay();
+              }}
+            >
+              再画一遍
+            </button>
+            <button type="button" className="chip" onClick={toggleFull}>
+              全屏
+            </button>
+          </div>
+          <a className="chip make" href={window.location.pathname}>
+            我也做一棵
+          </a>
+        </header>
+      ) : (
+      <header className="toolbar">
+        <div className="group" role="group" aria-label="画风">
+          <span className="label">画风</span>
+          {themes.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={t.id === theme ? 'chip active' : 'chip'}
+              aria-pressed={t.id === theme}
+              onClick={() => retree(seed, t.id)}
+            >
+              {t.label.zh}
+            </button>
+          ))}
+        </div>
+
+        <div className="group">
+          <button type="button" className="chip" onClick={() => retree(randomSeed(), theme)}>
+            换一棵
+          </button>
+          <button
+            type="button"
+            className="chip"
+            onClick={() => {
+              setSigned(false);
+              viewRef.current?.replay();
+            }}
+          >
+            重播
+          </button>
+          <label className="toggle">
+            <input type="checkbox" checked={boil} onChange={(e) => setBoil(e.target.checked)} />
+            抖动
+          </label>
+        </div>
+
+        {!viewing && (
+          <button type="button" className={panel ? 'chip active' : 'chip'} aria-pressed={panel} onClick={() => setPanel(!panel)}>
+            调整
+          </button>
+        )}
+
+        <button
+          type="button"
+          className={viewing ? 'chip active' : 'chip'}
+          aria-pressed={viewing}
+          onClick={() => {
+            if (chosen) keepNote(chosen, draft);
+            setChosen(null);
+            setOpened(null);
+            setViewing(!viewing);
+          }}
+        >
+          {viewing ? '回去继续做' : '看看对方收到的样子'}
+        </button>
+        <button type="button" className="chip" onClick={toggleFull}>
+          全屏
+        </button>
+        <button type="button" className="chip send" disabled={!finished} onClick={() => void share()}>
+          复制分享链接
+        </button>
+
+        <span className="seed" title="同一个种子总是画出同一棵树">
+          种子 {seed}
+        </span>
+      </header>
+      )}
+
+      {shared && (
+        <p className="notice" role="status">
+          {shared.text}
+          {shared.link && <input className="field wide" readOnly value={shared.link} onFocus={(e) => e.target.select()} />}
+          <button type="button" className="chip" onClick={() => setShared(null)}>
+            知道了
+          </button>
+        </p>
+      )}
+
+      <div className="progress" aria-hidden="true">
+        <div className="bar" style={{ width: `${Math.round(progress * 100)}%` }} />
+      </div>
+
+      <div className="work">
+      <section className="stage" ref={stageRef}>
+        <div
+          ref={hostRef}
+          className="sheet"
+          onPointerDown={pressSheet}
+          onPointerMove={moveOverSheet}
+          onPointerUp={releaseSheet}
+          onPointerLeave={() => {
+            press.current = null;
+          }}
+        />
+        {greeting && paper && (
+          <div className="paper" style={paper} ref={paperRef} aria-hidden={written < 1}>
+            <p
+              className={viewing ? 'greeting' : 'greeting movable'}
+              style={{
+                left: `${greet.x * 100}cqw`,
+                top: `${greet.y * 100}cqh`,
+                fontSize: `${greetingSize}cqh`,
+                fontFamily: FONTS[greet.font].family,
+                color: ink,
+                textShadow: dark ? undefined : 'none',
+                clipPath: `inset(-30% ${(1 - written) * 100}% -30% -10%)`,
+              }}
+              onPointerDown={moveGreeting}
+            >
+              {greeting}
+            </p>
+          </div>
+        )}
+        {opened && paper && (
+          <div className="paper" style={paper}>
+            <div className="veil" />
+            <NoteCard text={opened} />
+          </div>
+        )}
+        {full && (
+          <button type="button" className="chip leave" onClick={toggleFull}>
+            退出全屏
+          </button>
+        )}
+        {error && <p className="error">出错了：{error}</p>}
+      </section>
+      {panel && !viewing && !received && (
+        <Customize scene={scene} look={look} own={own} onScene={setScene} onLook={setLook} />
+      )}
+      </div>
+
+      {viewing ? (
+        <footer className="tray">
+          <p className="hint">点一点树、灯、星星和装饰 · 有的装饰里藏着话</p>
+        </footer>
+      ) : chosenObject ? (
+        <footer className="tray editing">
+          <div className="ornament still">
+            <StickerIcon sticker={chosenObject.sticker} color={chosenObject.color} />
+          </div>
+          <label className="row">
+            <span>大小</span>
+            <input
+              type="range"
+              min={0.5}
+              max={2.5}
+              step={0.05}
+              value={chosenObject.size / registry.sticker(chosenObject.sticker).size}
+              onChange={(e) => reshape({ size: registry.sticker(chosenObject.sticker).size * Number(e.target.value) })}
+            />
+          </label>
+          <label className="row">
+            <span>旋转</span>
+            <input
+              type="range"
+              min={-180}
+              max={180}
+              step={5}
+              value={Math.round(((chosenObject.rotation ?? 0) * 180) / Math.PI)}
+              onChange={(e) => reshape({ rotation: (Number(e.target.value) * Math.PI) / 180 })}
+            />
+          </label>
+          <div className="swatches" role="group" aria-label="装饰颜色">
+            {ORNAMENT_COLOURS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={chosenObject.color === c ? 'dot active' : 'dot'}
+                aria-label={`颜色 ${c}`}
+                aria-pressed={chosenObject.color === c}
+                style={{ background: c }}
+                onClick={() => reshape({ color: c })}
+              />
+            ))}
+          </div>
+          <input
+            className="field wide"
+            type="text"
+            aria-label="藏在这个装饰里的话"
+            placeholder="藏一句话，对方点它才看得到"
+            maxLength={NOTE_MAX}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              keepNote(chosenObject.id, draft);
+              setChosen(null);
+            }}
+          />
+          <button
+            type="button"
+            className="chip"
+            onClick={() => {
+              setHung((items) => items.filter((o) => o.id !== chosenObject.id));
+              setChosen(null);
+            }}
+          >
+            摘掉
+          </button>
+          <button
+            type="button"
+            className="chip"
+            onClick={() => {
+              keepNote(chosenObject.id, draft);
+              setChosen(null);
+            }}
+          >
+            好了
+          </button>
+        </footer>
+      ) : (
+      <footer className={finished ? 'tray' : 'tray waiting'}>
+        <div className="shelf" role="group" aria-label="装饰">
+          {TRAY.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className="ornament"
+              title={item.name}
+              aria-label={item.name}
+              disabled={!finished}
+              onPointerDown={(e) => pickFromTray(item, e)}
+            >
+              <StickerIcon sticker={item.sticker} color={item.color} />
+            </button>
+          ))}
+        </div>
+        <p className="hint">
+          {finished ? '把装饰拖到树上 · 点挂好的装饰可以改大小、旋转、颜色、藏一句话' : '画完就可以挂装饰了'}
+        </p>
+        <button type="button" className="chip" disabled={hung.length === 0} onClick={() => setHung([])}>
+          全部摘掉
+        </button>
+      </footer>
+      )}
+
+      {carried && (
+        <div
+          className="carried"
+          style={{
+            left: carried.x,
+            top: carried.y,
+            width: carried.size * scale,
+            height: carried.size * scale,
+          }}
+        >
+          <StickerIcon sticker={carried.sticker} color={carried.color} />
+        </div>
+      )}
+    </main>
+  );
+}
