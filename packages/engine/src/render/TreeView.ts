@@ -367,6 +367,17 @@ export class TreeView {
     if (this.dirty) this.present();
   };
 
+  /** The picture as it stands this moment, copied to a canvas of its own: for saving as an image. */
+  snapshot(): HTMLCanvasElement {
+    // Drawn and copied in one go: the browser may clear a WebGL canvas once it has been shown.
+    this.present();
+    const copy = document.createElement('canvas');
+    copy.width = this.canvas.width;
+    copy.height = this.canvas.height;
+    copy.getContext('2d')?.drawImage(this.canvas, 0, 0);
+    return copy;
+  }
+
   private present(): void {
     this.renderer.render({ container: this.compositor.root });
     this.dirty = false;

@@ -661,3 +661,41 @@ input[type='color'] {
     border-top: 1px solid var(--line);
   }
 }
+
+.swipe {
+  display: none;
+}
+
+/*
+ * Looking at a card on a phone held upright: a wide picture shrunk to the
+ * width of the screen is a postage stamp. It stands as tall as the screen
+ * allows instead and slides sideways, starting on the tree in the middle.
+ */
+@media (orientation: portrait) and (max-width: 760px) {
+  .stage.viewing:not(:fullscreen) {
+    padding: 0;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .stage.viewing:not(:fullscreen) .sheet {
+    display: block;
+    width: max-content;
+    touch-action: pan-x;
+  }
+
+  /* The engine sets the canvas to fit its box; here it is the box that fits the canvas. */
+  .stage.viewing:not(:fullscreen) .sheet canvas {
+    width: auto;
+    height: 100%;
+    max-width: none !important;
+    border-radius: 0;
+    box-shadow: none;
+    touch-action: pan-x !important;
+  }
+
+  .swipe {
+    display: inline;
+  }
+}

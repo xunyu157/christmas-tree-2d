@@ -192,6 +192,8 @@ export function App() {
   const [draft, setDraft] = useState('');
   /** Hidden words brought to light by a touch. */
   const [opened, setOpened] = useState<string | null>(null);
+  /** The part of the sheet in view when those words were opened, so the card comes up where the eye is. */
+  const [window_, setWindow] = useState<Box | null>(null);
   const [full, setFull] = useState(false);
   /** A card that came in a link: still being unpacked, shown, or there is none and this is the maker's own tree. */
   const [card, setCard] = useState<'opening' | 'shown' | 'none'>(() =>
@@ -260,6 +262,43 @@ export function App() {
       }
     } catch {
       setShared({ text: '这个浏览器做不了分享链接。' });
+    }
+  };
+
+  /** Save the picture, greeting and all, as an image. */
+  const saveImage = (): void => {
+    const view = viewRef.current;
+    if (!view) return;
+    try {
+      const shot = view.snapshot();
+      const pen = shot.getContext('2d');
+      const words = scene.greet.on ? scene.greet.text.trim() || DEFAULT_GREETING : '';
+      if (pen && words) {
+        const size = ((Math.min(7.7, 120 / Math.max(1, inkLength(words))) * scene.greet.size) / 100) * shot.height;
+        const onDark = luminance(picture.theme.palette.paper) < 0.4;
+        pen.font = `${size}px ${FONTS[scene.greet.font].family}`;
+        pen.textBaseline = 'bottom';
+        pen.fillStyle = scene.greet.color ?? (onDark ? '#fbf7ff' : '#2a2826');
+        if (onDark) {
+          pen.shadowColor = 'rgb(214 190 255 / 55%)';
+          pen.shadowBlur = size * 0.22;
+        }
+        pen.fillText(words, scene.greet.x * shot.width, scene.greet.y * shot.height);
+      }
+      shot.toBlob((blob) => {
+        if (!blob) {
+          setShared({ text: '没能存成图片。' });
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'christmas-tree.png';
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      }, 'image/png');
+    } catch {
+      setShared({ text: '没能存成图片。' });
     }
   };
 
@@ -457,6 +496,27 @@ export function App() {
     return () => observer.disconnect();
   }, [ready]);
 
+  // On a narrow upright screen the picture stands as tall as it can and slides sideways. It starts
+  // on the tree, and when the sheet changes size (the phone's address bar coming and going) it
+  // stays on whatever part of the picture was being looked at.
+  const sheetWidth = paper?.width ?? 0;
+  const lookingAt = useRef(0.5);
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !viewing || sheetWidth === 0) return;
+    stage.scrollLeft = Math.max(0, stage.scrollWidth * lookingAt.current - stage.clientWidth / 2);
+  }, [viewing, sheetWidth]);
+  const slid = (): void => {
+    const stage = stageRef.current;
+    if (!stage || stage.scrollWidth <= stage.clientWidth + 1) return;
+    // Where the effect above put it: our own doing, nothing the reader did.
+    const kept = Math.max(0, stage.scrollWidth * lookingAt.current - stage.clientWidth / 2);
+    if (Math.abs(stage.scrollLeft - kept) < 2) return;
+    lookingAt.current = (stage.scrollLeft + stage.clientWidth / 2) / stage.scrollWidth;
+    // The card with the hidden words was set where the eye was; it does not follow the sheet.
+    setOpened(null);
+  };
+
   /** Screen pixels per document unit, for showing a carried ornament at its true size. */
   const scale = paper ? paper.width / picture.canvas.width : 1;
   const finished = signed || progress >= 1;
@@ -570,7 +630,16 @@ export function App() {
     viewRef.current?.touch(at.x, at.y);
     const object = held.object;
     if (viewing) {
-      if (object?.note) setOpened(object.note);
+      if (object?.note) {
+        const stage = stageRef.current;
+        // On a narrow screen the sheet is wider than the stage and slides sideways: keep to what shows.
+        setWindow(
+          stage && paper && stage.scrollWidth > stage.clientWidth + 1
+            ? { left: stage.scrollLeft, top: paper.top, width: stage.clientWidth, height: paper.height }
+            : null,
+        );
+        setOpened(object.note);
+      }
     } else if (object && finished) {
       if (chosen && chosen !== object.id) keepNote(chosen, draft);
       setChosen(object.id);
@@ -640,6 +709,9 @@ export function App() {
             <button type="button" className="chip" onClick={toggleFull}>
               全屏
             </button>
+            <button type="button" className="chip" disabled={!finished} onClick={saveImage}>
+              保存图片
+            </button>
           </div>
           <a className="chip make" href={window.location.pathname}>
             我也做一棵
@@ -704,6 +776,9 @@ export function App() {
         <button type="button" className="chip" onClick={toggleFull}>
           全屏
         </button>
+        <button type="button" className="chip" disabled={!finished} onClick={saveImage}>
+          保存图片
+        </button>
         <button type="button" className="chip send" disabled={!finished} onClick={() => void share()}>
           复制分享链接
         </button>
@@ -729,7 +804,7 @@ export function App() {
       </div>
 
       <div className="work">
-      <section className="stage" ref={stageRef}>
+      <section className={viewing ? 'stage viewing' : 'stage'} ref={stageRef} onScroll={slid}>
         <div
           ref={hostRef}
           className="sheet"
@@ -737,6 +812,10 @@ export function App() {
           onPointerMove={moveOverSheet}
           onPointerUp={releaseSheet}
           onPointerLeave={() => {
+            press.current = null;
+          }}
+          onPointerCancel={() => {
+            // The browser took the gesture for itself (sliding the sheet sideways): not a touch.
             press.current = null;
           }}
         />
@@ -760,7 +839,7 @@ export function App() {
           </div>
         )}
         {opened && paper && (
-          <div className="paper" style={paper}>
+          <div className="paper" style={window_ ?? paper}>
             <div className="veil" />
             <NoteCard text={opened} />
           </div>
@@ -779,7 +858,9 @@ export function App() {
 
       {viewing ? (
         <footer className="tray">
-          <p className="hint">点一点树、灯、星星和装饰 · 有的装饰里藏着话</p>
+          <p className="hint">
+            点一点树、灯、星星和装饰 · 有的装饰里藏着话<span className="swipe"> · 左右滑动看整幅画</span>
+          </p>
         </footer>
       ) : chosenObject ? (
         <footer className="tray editing">
