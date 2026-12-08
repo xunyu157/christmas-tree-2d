@@ -25,6 +25,8 @@ interface Props {
   own: Own;
   onScene: (next: SceneChoice) => void;
   onLook: (next: TreeLook) => void;
+  /** Put the panel away (shown as a button where the panel covers the tray, on a phone). */
+  onClose: () => void;
 }
 
 function Slider(props: { label: string; value: number; max: number; min?: number; step?: number; onChange: (v: number) => void }) {
@@ -57,7 +59,7 @@ function Colour(props: { label: string; value: string | null; fallback: string; 
 }
 
 /** The maker's panel: everything about the tree, the scene and the greeting that can be chosen. */
-export function Customize({ scene, look, own, onScene, onLook }: Props) {
+export function Customize({ scene, look, own, onScene, onLook, onClose }: Props) {
   const greet = scene.greet;
   const setGreet = (patch: Partial<SceneChoice['greet']>): void => onScene({ ...scene, greet: { ...greet, ...patch } });
   const untouched =
@@ -65,6 +67,9 @@ export function Customize({ scene, look, own, onScene, onLook }: Props) {
 
   return (
     <aside className="panel" aria-label="调整">
+      <button type="button" className="chip panel-close" onClick={onClose}>
+        调好了
+      </button>
       <section>
         <h2>树</h2>
         {own.dark && (

@@ -503,9 +503,9 @@ export function App() {
   const lookingAt = useRef(0.5);
   useEffect(() => {
     const stage = stageRef.current;
-    if (!stage || !viewing || sheetWidth === 0) return;
+    if (!stage || sheetWidth === 0) return;
     stage.scrollLeft = Math.max(0, stage.scrollWidth * lookingAt.current - stage.clientWidth / 2);
-  }, [viewing, sheetWidth]);
+  }, [sheetWidth]);
   const slid = (): void => {
     const stage = stageRef.current;
     if (!stage || stage.scrollWidth <= stage.clientWidth + 1) return;
@@ -529,6 +529,24 @@ export function App() {
     if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
     return view.toDocument(clientX, clientY);
   }, []);
+
+  // Where the sheet slides sideways under a finger (a phone held upright), a finger put down on a
+  // hung ornament means to move the ornament, not the sheet: tell the browser before it decides.
+  const lifting = useRef(false);
+  lifting.current = finished && !viewing;
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!ready || !host) return;
+    const began = (e: TouchEvent): void => {
+      const touch = e.touches[0];
+      const view = viewRef.current;
+      if (!lifting.current || !touch || !view || e.touches.length > 1) return;
+      const at = onSheet(touch.clientX, touch.clientY);
+      if (at && view.hitTest(at.x, at.y)?.object) e.preventDefault();
+    };
+    host.addEventListener('touchstart', began, { passive: false });
+    return () => host.removeEventListener('touchstart', began);
+  }, [ready, onSheet]);
 
   const carry = useCallback((next: Carried | null): void => {
     carrying.current = next;
@@ -690,7 +708,7 @@ export function App() {
   const written = signed ? 1 : Math.min(1, Math.max(0, (progress - (1 - WRITING)) / WRITING));
 
   return (
-    <main className="app">
+    <main className={panel && !viewing && !received ? 'app adjusting' : 'app'}>
       {received ? (
         <header className="toolbar">
           <span className="label">有人送了你一棵圣诞树</span>
@@ -852,7 +870,7 @@ export function App() {
         {error && <p className="error">出错了：{error}</p>}
       </section>
       {panel && !viewing && !received && (
-        <Customize scene={scene} look={look} own={own} onScene={setScene} onLook={setLook} />
+        <Customize scene={scene} look={look} own={own} onScene={setScene} onLook={setLook} onClose={() => setPanel(false)} />
       )}
       </div>
 
@@ -955,7 +973,14 @@ export function App() {
           ))}
         </div>
         <p className="hint">
-          {finished ? '把装饰拖到树上 · 点挂好的装饰可以改大小、旋转、颜色、藏一句话' : '画完就可以挂装饰了'}
+          {finished ? (
+            <>
+              把装饰拖到树上 · 点挂好的装饰可以改<span className="long">大小、旋转、颜色、藏一句话</span>
+              <span className="swipe">它 · 左右滑动看整幅画</span>
+            </>
+          ) : (
+            '画完就可以挂装饰了'
+          )}
         </p>
         <button type="button" className="chip" disabled={hung.length === 0} onClick={() => setHung([])}>
           全部摘掉
