@@ -69,7 +69,7 @@ const params = {
 type Params = ParamValues<typeof params>;
 
 /** Shapes a painter does not outline: the paint itself gives them their edge. */
-const UNOUTLINED = new Set(['foliage', 'trunk', 'star', 'ornament', 'ground', 'bokeh', 'mist', 'bow', 'bell', 'gift', 'charm', 'starlight', 'moon', 'faraway']);
+const UNOUTLINED = new Set(['foliage', 'trunk', 'star', 'ornament', 'ground', 'bokeh', 'mist', 'bow', 'bell', 'gift', 'charm', 'starlight', 'moon', 'faraway', 'lamplight', 'figure']);
 
 /** Kinds of mark this brush makes for itself while filling an area. */
 const HALO = 'oil:halo'; // a soft pool of light
@@ -699,7 +699,7 @@ function runStroke(kind: string, path: readonly Vec2[], width: number, color: Rg
  * shape, shaded underneath, and then its outline drawn round it with the
  * point of the brush.
  */
-function paintTrinket(region: FillRegion, base: Rgb, _p: Params, rng: Rng): Stroke[] {
+function paintTrinket(region: FillRegion, base: Rgb, _p: Params, rng: Rng, shiny = true): Stroke[] {
   const outer = region.rings[0]!;
   const box = boundsOf(outer);
   const wide = box.maxX - box.minX;
@@ -744,7 +744,7 @@ function paintTrinket(region: FillRegion, base: Rgb, _p: Params, rng: Rng): Stro
 
   // Where the light catches it: one short touch, up and to the left.
   const lit: Vec2 = { x: mix(box.minX, box.maxX, 0.3), y: mix(box.minY, box.maxY, 0.28) };
-  if (pointInPolygon(lit, outer) && Math.min(wide, tall) > 14) {
+  if (shiny && pointInPolygon(lit, outer) && Math.min(wide, tall) > 14) {
     const reach = Math.max(3, (upright ? tall : wide) * 0.16);
     const tip = upright ? { x: lit.x, y: lit.y + reach } : { x: lit.x + reach, y: lit.y };
     strokes.push(runStroke(SOLID, [lit, tip], Math.max(1.6, width * 0.45), mixColor(base, [1, 1, 1], 0.7), seed()));
@@ -1127,6 +1127,17 @@ export const oil = defineBrush({
           spotStroke(ORB, at, radius * 1.12, mixColor(base, [1, 1, 1], 0.45), 1, seed()),
         ];
       }
+      case 'lamplight': {
+        // What a lamp throws round itself: light and nothing else.
+        const ring = region.rings[0]!;
+        const at = centerOf(ring);
+        const radius = Math.sqrt(polygonArea(ring) / Math.PI);
+        const seed = (): number => rng.int(0, 0x7fffffff);
+        return [
+          spotStroke(HALO, at, radius * 6.5, base, 0.2 * p.glow, seed()),
+          spotStroke(HALO, at, radius * 2.8, base, 0.36 * p.glow, seed()),
+        ];
+      }
       case 'faraway': {
         // Trees a long way off: the colour of the night with a little of the tree's own in it, then mist over them.
         const ring = region.rings[0]!;
@@ -1150,6 +1161,9 @@ export const oil = defineBrush({
       case 'gift':
       case 'charm':
         return paintTrinket(region, base, p, rng);
+      case 'figure':
+        // A creature or anything else with no shine to it: the same flat paint, without the catch of light.
+        return paintTrinket(region, base, p, rng, false);
       default:
         return paintPlain(region, base, p, rng);
     }

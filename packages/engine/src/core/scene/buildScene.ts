@@ -88,7 +88,8 @@ function spotsOf(blueprint: TreeBlueprint, colorOf: (ref: string) => Rgb): Hotsp
     const ring = fill.rings[0];
     if (!ring || ring.length < 3) continue;
     const kind =
-      fill.part === 'ornament' ? 'light' : fill.part === 'star' ? 'star' : fill.part === 'foliage' ? 'foliage' : undefined;
+      fill.touch ??
+      (fill.part === 'ornament' ? 'light' : fill.part === 'star' ? 'star' : fill.part === 'foliage' ? 'foliage' : undefined);
     if (!kind) continue;
     const box = boundsOf(ring);
     const center = kind === 'foliage' ? { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 } : centerOf(ring);

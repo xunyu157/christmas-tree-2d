@@ -309,10 +309,10 @@ export function App() {
   const base = useMemo(() => createDefaultDocument({ seed, theme }), [seed, theme]);
   const own = useMemo(() => ownOf(base, registry), [base, registry]);
   // Only what changes the painting: moving the greeting about must not repaint the tree.
-  const { snow, bokeh, ground, stars, moon, farTrees, paper: sheetColour } = scene;
+  const { snow, bokeh, ground, stars, moon, farTrees, snowman, lamp, deer, paper: sheetColour } = scene;
   const drawn = useMemo<Drawn>(
-    () => ({ snow, bokeh, ground, stars, moon, farTrees, paper: sheetColour }),
-    [snow, bokeh, ground, stars, moon, farTrees, sheetColour],
+    () => ({ snow, bokeh, ground, stars, moon, farTrees, snowman, lamp, deer, paper: sheetColour }),
+    [snow, bokeh, ground, stars, moon, farTrees, snowman, lamp, deer, sheetColour],
   );
 
   // The tree, with whatever has been hung on it laid over the top.

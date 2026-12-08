@@ -29,6 +29,11 @@ export interface FillRegion {
   color: ColorRef;
   /** What this area is; see `Stroke.part`. */
   part?: string;
+  /**
+   * Makes the area something to touch, and says how it answers: like a lamp,
+   * the star, or a bough that shakes. Left out, the part decides.
+   */
+  touch?: 'light' | 'star' | 'foliage';
 }
 
 /**

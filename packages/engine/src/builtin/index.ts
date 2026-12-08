@@ -8,6 +8,7 @@ import { oil } from './brushes/oil';
 import { pixel } from './brushes/pixel';
 import { boughTiers } from './generators/boughTiers';
 import { classicTiers } from './generators/classicTiers';
+import { deer, lamp, snowman } from './generators/figures';
 import { flaredTiers } from './generators/flaredTiers';
 import { plumpTiers } from './generators/plumpTiers';
 import { bokeh, farTrees, mist, moon, snowfall, snowGround, snowMound, stars } from './generators/scenery';
@@ -92,7 +93,7 @@ export const builtinPlugin = definePlugin({
   id: 'builtin',
   apiVersion: PLUGIN_API_VERSION,
   brushes: [marker, crayon, pixel, oil],
-  generators: [classicTiers, plumpTiers, flaredTiers, boughTiers, snowGround, snowMound, snowfall, bokeh, mist, stars, moon, farTrees],
+  generators: [classicTiers, plumpTiers, flaredTiers, boughTiers, snowGround, snowMound, snowfall, bokeh, mist, stars, moon, farTrees, snowman, lamp, deer],
   stickers: builtinStickers,
   themes: builtinThemes,
 });
@@ -122,5 +123,5 @@ export function createDefaultDocument(options: DefaultDocumentOptions = {}): Tre
   });
 }
 
-export { farTrees, moon, stars };
+export { deer, farTrees, lamp, moon, snowman, stars };
 export { bokeh, boughTiers, classicTiers, flaredTiers, mist, plumpTiers, crayon, marker, oil, pixel, snowfall, snowGround, snowMound };

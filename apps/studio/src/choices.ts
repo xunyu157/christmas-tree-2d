@@ -41,6 +41,9 @@ export interface SceneChoice {
   stars: number;
   moon: boolean;
   farTrees: number;
+  snowman: boolean;
+  lamp: boolean;
+  deer: boolean;
   /** Colour of the sheet. */
   paper: string | null;
   greet: Greet;
@@ -64,6 +67,9 @@ export const DEFAULT_SCENE: SceneChoice = {
   stars: 0,
   moon: false,
   farTrees: 0,
+  snowman: false,
+  lamp: false,
+  deer: false,
   paper: null,
   greet: DEFAULT_GREET,
 };
@@ -94,6 +100,9 @@ export function readScene(value: unknown): SceneChoice {
     stars: count(raw.stars, 300) ?? 0,
     moon: raw.moon === true,
     farTrees: count(raw.farTrees, 14) ?? 0,
+    snowman: raw.snowman === true,
+    lamp: raw.lamp === true,
+    deer: raw.deer === true,
     paper: colour(raw.paper),
     greet: {
       on: greet.on !== false,
@@ -240,6 +249,11 @@ export function dress(doc: TreeDocument, scene: Drawn, look: TreeLook, registry:
       if (scene.moon) behind.push(extra('moon', {}));
       if (scene.farTrees > 0) behind.push(extra('far-trees', { count: scene.farTrees }));
       if (!own.ground && scene.ground) behind.push(extra('snow-ground', {}));
+      // The snowman on one side, the lamp and the deer on the other; which is which goes by the seed.
+      const side = doc.seed % 2 === 0 ? 1 : -1;
+      if (scene.deer) behind.push(extra('deer', { side: -side }));
+      if (scene.lamp) behind.push(extra('lamp', { side: -side }));
+      if (scene.snowman) behind.push(extra('snowman', { side }));
       const params = { ...layer.params };
       const schema = registry.generator(layer.generator).params;
       if (look.ornaments !== null) params.ornaments = look.ornaments;

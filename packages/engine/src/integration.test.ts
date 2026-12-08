@@ -439,6 +439,57 @@ describe('more scenery', () => {
   });
 });
 
+describe('figures in the snow', () => {
+  const canvas = { width: 1778, height: 1000 };
+  const make = (id: string, side: number, seed = 5, sheet = canvas) => {
+    const generator = registry.generator(id);
+    return generator.generate({ params: resolveParams(generator.params, { side }), rng: createRng(seed), canvas: sheet });
+  };
+
+  it('stand on the sheet, on the side asked for, clear of the tree, the same every time', () => {
+    for (const id of ['snowman', 'lamp', 'deer']) {
+      for (const side of [-1, 1]) {
+        const blueprint = make(id, side);
+        expect(make(id, side)).toEqual(blueprint);
+        expect(blueprint.fills.length).toBeGreaterThan(3);
+        for (const fill of blueprint.fills) {
+          const box = boundsOf(fill.rings[0]!);
+          expect(box.minX).toBeGreaterThan(0);
+          expect(box.maxX).toBeLessThan(canvas.width);
+          expect(box.minY).toBeGreaterThan(0);
+          expect(box.maxY).toBeLessThan(canvas.height);
+          expect(side < 0 ? box.maxX < 889 - 200 : box.minX > 889 + 200).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('leave a narrow sheet alone, where there is no room beside the tree', () => {
+    for (const id of ['snowman', 'lamp', 'deer']) {
+      expect(make(id, 1, 5, { width: 800, height: 1000 }).fills).toEqual([]);
+    }
+  });
+
+  it('can be touched, and painting them leaves the tree as it was', () => {
+    const doc = createDefaultDocument({ seed: 7, theme: 'oil' });
+    const extra = ['snowman', 'lamp', 'deer'].map((generator, i) => ({
+      type: 'generated' as const,
+      generator,
+      params: { side: i === 0 ? 1 : -1 },
+      seed: 200 + i,
+    }));
+    const dressed = { ...doc, layers: [...extra, ...doc.layers] };
+    const added = findHotspots(dressed, registry).length - findHotspots(doc, registry).length;
+    // Three snowballs, the lamp's light, the deer.
+    expect(added).toBe(5);
+    for (const theme of registry.listThemes()) {
+      const plain = createDefaultDocument({ seed: 7, theme: theme.id });
+      const scene = buildScene({ ...plain, layers: [...extra, ...plain.layers] }, registry);
+      expect(scene.ribbons.length).toBeGreaterThan(buildScene(plain, registry).ribbons.length);
+    }
+  });
+});
+
 describe('hung ornaments', () => {
   const hang = (theme: string, items: PlacedObject[]) => {
     const doc = createDefaultDocument({ seed: 7, theme });

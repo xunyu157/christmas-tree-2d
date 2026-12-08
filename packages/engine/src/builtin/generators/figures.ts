@@ -1,0 +1,194 @@
+import { circlePoints } from '../../core/math/polygon';
+import type { Vec2 } from '../../core/math/vec';
+import type { ParamSchema } from '../../core/plugin/params';
+import { defineGenerator, type FillRegion, type TreeBlueprint } from '../../core/plugin/types';
+
+/*
+ * Things that stand in the snow to one side of the tree: a snowman, a street
+ * lamp, a deer. Each is a handful of plain shapes; the brush of the look
+ * decides how they are painted.
+ */
+
+const standing = {
+  side: {
+    type: 'number',
+    label: { zh: '哪一侧（-1 左，1 右）', en: 'Side (-1 left, 1 right)' },
+    default: 1,
+    min: -1,
+    max: 1,
+    step: 2,
+  },
+  size: {
+    type: 'number',
+    label: { zh: '大小', en: 'Size' },
+    default: 1,
+    min: 0.6,
+    max: 1.6,
+    step: 0.05,
+  },
+} satisfies ParamSchema;
+
+const NOTHING: TreeBlueprint = { frame: [], details: [], fills: [] };
+
+/** Where a figure stands: `out` runs from 0, beside the tree, to 1, at the edge of the sheet. */
+function footing(canvas: { width: number; height: number }, side: number, out: number): Vec2 | undefined {
+  const { width: W, height: H } = canvas;
+  // The tree takes the middle of the sheet.
+  const clear = Math.min(W * 0.46, H * 0.36);
+  const room = W / 2 - clear;
+  if (room < H * 0.2) return undefined;
+  return { x: W / 2 + (side < 0 ? -1 : 1) * (clear + room * out), y: H * 0.925 };
+}
+
+/** A little trodden snow for a figure to stand on. */
+function patch(foot: Vec2, halfWidth: number, unit: number): FillRegion {
+  const ring = circlePoints({ x: 0, y: 0 }, 1, 18).map((v) => ({
+    x: foot.x + v.x * halfWidth,
+    y: foot.y + (6 + v.y * 17) * unit,
+  }));
+  return { rings: [ring], color: 'snow', part: 'ground' };
+}
+
+const quad = (a: Vec2, b: Vec2, half: number): Vec2[] => {
+  const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const n = { x: (-(b.y - a.y) / length) * half, y: ((b.x - a.x) / length) * half };
+  return [
+    { x: a.x + n.x, y: a.y + n.y },
+    { x: b.x + n.x, y: b.y + n.y },
+    { x: b.x - n.x, y: b.y - n.y },
+    { x: a.x - n.x, y: a.y - n.y },
+  ];
+};
+
+/** A snowman in a hat and scarf, facing the tree. */
+export const snowman = defineGenerator({
+  id: 'snowman',
+  label: { zh: '雪人', en: 'Snowman' },
+  params: standing,
+
+  generate({ params: p, rng, canvas }) {
+    const foot = footing(canvas, p.side, rng.range(0.16, 0.24));
+    if (!foot) return NOTHING;
+    const u = (p.size * canvas.height) / 1000;
+    // It looks towards the tree.
+    const f = p.side < 0 ? 1 : -1;
+    const lean = rng.normal(0, 2.5) * u;
+    const at = (dx: number, up: number): Vec2 => ({ x: foot.x + f * dx * u + (lean * up) / 200, y: foot.y - up * u });
+    const ball = (dx: number, up: number, r: number, color: string, n = 26): FillRegion => ({
+      rings: [circlePoints(at(dx, up), r * u, n, rng.range(0, 1))],
+      color,
+      part: 'charm',
+      // Each of the three snowballs shakes when it is touched.
+      ...(n > 20 ? { touch: 'foliage' as const } : {}),
+    });
+    const shape = (points: Vec2[], color: string): FillRegion => ({ rings: [points], color, part: 'charm' });
+    const twig = '#8a6548';
+    const coal = '#221d2c';
+
+    return {
+      frame: [],
+      details: [],
+      fills: [
+        patch(foot, 120 * u, u),
+        // Arms first, so the body covers where they join.
+        shape(quad(at(28, 128), at(74, 160), 2.6 * u), twig),
+        shape(quad(at(58, 149), at(70, 172), 1.9 * u), twig),
+        shape(quad(at(-28, 128), at(-72, 152), 2.6 * u), twig),
+        shape(quad(at(-56, 143), at(-74, 136), 1.9 * u), twig),
+        ball(0, 48, 52, 'snow'),
+        ball(0, 124, 38, 'snow'),
+        ball(0, 179, 27, 'snow'),
+        // Scarf: once round the neck, one end hanging.
+        shape([at(-27, 162), at(0, 157), at(27, 162), at(29, 150), at(0, 145), at(-29, 150)], '#c9353d'),
+        shape([at(11, 150), at(22, 151), at(26, 125), at(21, 119), at(15, 122)], '#c9353d'),
+        // Hat: brim, crown, band.
+        shape([at(-31, 201), at(31, 201), at(31, 194), at(-31, 194)], '#4a4560'),
+        shape([at(-19, 234), at(19, 236), at(20, 200), at(-20, 200)], '#4a4560'),
+        shape([at(-20, 209), at(20, 209), at(20, 201), at(-20, 201)], '#c9353d'),
+        // Face.
+        shape([at(5, 183), at(36, 177), at(5, 173)], '#f08a2b'),
+        ball(-6, 188, 3.2, coal, 10),
+        ball(13, 188, 3.2, coal, 10),
+        ball(1, 138, 3.6, coal, 10),
+        ball(0, 121, 3.6, coal, 10),
+        ball(1, 104, 3.6, coal, 10),
+      ],
+    };
+  },
+});
+
+/** An old street lamp, lit. */
+export const lamp = defineGenerator({
+  id: 'lamp',
+  label: { zh: '路灯', en: 'Street lamp' },
+  params: standing,
+
+  generate({ params: p, rng, canvas }) {
+    const foot = footing(canvas, p.side, rng.range(0.26, 0.34));
+    if (!foot) return NOTHING;
+    const u = (p.size * canvas.height) / 1000;
+    const at = (dx: number, up: number): Vec2 => ({ x: foot.x + dx * u, y: foot.y - up * u });
+    const iron = '#55536b';
+    const shape = (points: Vec2[], color: string): FillRegion => ({ rings: [points], color, part: 'charm' });
+    return {
+      frame: [],
+      details: [],
+      fills: [
+        patch(foot, 80 * u, u),
+        // The light it throws comes first: the lantern is painted over the middle of it.
+        { rings: [circlePoints(at(0, 342), 30 * u, 20)], color: 'star', part: 'lamplight', touch: 'light' },
+        shape([at(-17, 0), at(17, 0), at(9, 28), at(-9, 28)], iron),
+        shape([at(-4.5, 26), at(4.5, 26), at(4, 312), at(-4, 312)], iron),
+        shape([at(-11, 318), at(11, 318), at(11, 308), at(-11, 308)], iron),
+        // Glass, wider at the top.
+        shape([at(-13, 318), at(13, 318), at(22, 368), at(-22, 368)], 'star'),
+        shape([at(-28, 368), at(28, 368), at(7, 392), at(-7, 392)], iron),
+        { rings: [circlePoints(at(0, 398), 5 * u, 10)], color: iron, part: 'charm' },
+      ],
+    };
+  },
+});
+
+// A deer seen from the side, facing right, in a box 100 high with its hooves on the bottom edge.
+const DEER: readonly (readonly [number, number])[] = [
+  [7, 44], [10, 40], [15, 41], [24, 39], [36, 41], [48, 41], [56, 38], [61, 29], [64, 20], [66, 14], [62, 6],
+  [69, 11], [74, 12], [80, 15], [88, 20], [88.5, 23], [85, 25], [78, 25], [73, 27], [71, 34], [70, 44],
+  [69, 52], [66, 58], [66, 60], [66.5, 76], [65.5, 90], [66.5, 100], [62.5, 100], [62, 90], [62.5, 77],
+  [60, 62], [57, 62], [57, 76], [55, 89], [55.5, 100], [51.5, 100], [51.5, 89], [53, 76], [51, 63],
+  [44, 65], [36, 63], [35, 66], [37, 78], [34, 86], [34.5, 100], [30.5, 100], [30, 87], [32, 78], [27, 68],
+  [24, 70], [26, 80], [22, 88], [22, 100], [18, 100], [18, 87], [21, 79], [16, 68], [10, 58], [8, 50],
+];
+const ANTLERS: readonly (readonly (readonly [number, number])[])[] = [
+  [[67, 15], [70, 15], [66, 2], [60, -9], [58, -8], [63, 3]],
+  [[65, 5], [72, -4], [73.5, -3], [67.5, 6]],
+  [[61, -3], [66, -13], [67.5, -12], [63.5, -2]],
+  [[70, 14], [73, 14], [75, 3], [72, -6], [70.5, -5], [72.5, 3]],
+];
+
+/** A deer that has wandered up to look at the tree. */
+export const deer = defineGenerator({
+  id: 'deer',
+  label: { zh: '小鹿', en: 'Deer' },
+  params: standing,
+
+  generate({ params: p, rng, canvas }) {
+    const foot = footing(canvas, p.side, rng.range(0.66, 0.78));
+    if (!foot) return NOTHING;
+    const u = (p.size * canvas.height * 1.55) / 1000;
+    const f = p.side < 0 ? 1 : -1;
+    const place = (points: readonly (readonly [number, number])[]): Vec2[] =>
+      points.map(([x, y]) => ({ x: foot.x + f * (x - 45) * u, y: foot.y + (y - 100) * u }));
+    return {
+      frame: [],
+      details: [],
+      fills: [
+        patch(foot, 95 * u * 0.65, u * 0.65),
+        ...ANTLERS.map((tine): FillRegion => ({ rings: [place(tine)], color: '#a58468', part: 'figure' })),
+        { rings: [place(DEER)], color: '#b9814f', part: 'figure', touch: 'foliage' },
+        // Pale rump and a dark eye.
+        { rings: [circlePoints(place([[12, 50]])[0]!, 4.2 * u, 10)], color: '#efe3d3', part: 'charm' },
+        { rings: [circlePoints(place([[77, 19.5]])[0]!, 1.5 * u, 8)], color: '#221d2c', part: 'charm' },
+      ],
+    };
+  },
+});

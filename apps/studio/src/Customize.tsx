@@ -9,6 +9,14 @@ const SCHEMES: readonly { name: string; paper: string | null; leaf: string | nul
   { name: '玫红', paper: '#1f1119', leaf: '#f2b0cc', star: '#ffe1ea', lights: '#fff0f5' },
 ];
 
+/** Skies for a look that is dark to begin with. */
+const SKIES: readonly { name: string; paper: string }[] = [
+  { name: '午夜蓝', paper: '#131a3a' },
+  { name: '暮紫', paper: '#2e2140' },
+  { name: '墨绿', paper: '#0f2420' },
+  { name: '雪夜灰', paper: '#2c3442' },
+];
+
 const INKS = ['#fbf7ff', '#f5dfae', '#ffc9dd', '#bfe0ff', '#2a2826'];
 
 interface Props {
@@ -107,6 +115,22 @@ export function Customize({ scene, look, own, onScene, onLook }: Props) {
       <section>
         <h2>背景</h2>
         <Colour label="背景颜色" value={scene.paper} fallback={own.paper} onChange={(paper) => onScene({ ...scene, paper })} />
+        {own.dark && (
+          <div className="swatches" role="group" aria-label="夜空">
+            {SKIES.map((sky) => (
+              <button
+                key={sky.paper}
+                type="button"
+                className={scene.paper === sky.paper ? 'dot active' : 'dot'}
+                title={sky.name}
+                aria-label={`夜空 ${sky.name}`}
+                aria-pressed={scene.paper === sky.paper}
+                style={{ background: sky.paper }}
+                onClick={() => onScene({ ...scene, paper: sky.paper })}
+              />
+            ))}
+          </div>
+        )}
         <Slider label="飘雪" max={300} value={scene.snow ?? own.snow} onChange={(snow) => onScene({ ...scene, snow })} />
         <Slider label="光斑" max={60} value={scene.bokeh ?? own.bokeh} onChange={(bokeh) => onScene({ ...scene, bokeh })} />
         <Slider label="星星" max={300} step={10} value={scene.stars} onChange={(stars) => onScene({ ...scene, stars })} />
@@ -115,6 +139,18 @@ export function Customize({ scene, look, own, onScene, onLook }: Props) {
           <input type="checkbox" checked={scene.moon} onChange={(e) => onScene({ ...scene, moon: e.target.checked })} />
           月亮
         </label>
+        {(
+          [
+            ['snowman', '雪人'],
+            ['lamp', '路灯'],
+            ['deer', '小鹿'],
+          ] as const
+        ).map(([key, name]) => (
+          <label className="row check" key={key}>
+            <input type="checkbox" checked={scene[key]} onChange={(e) => onScene({ ...scene, [key]: e.target.checked })} />
+            {name}
+          </label>
+        ))}
         <label className="row check">
           <input
             type="checkbox"
