@@ -693,7 +693,7 @@ input[type='color'] {
  * the ornaments in one row below, and the panel of adjustments, when it is
  * open, in the tray's place.
  */
-@media (orientation: portrait) and (max-width: 760px) {
+@media (orientation: portrait) and (max-width: 1100px) {
   .desk,
   .long,
   .seed {
@@ -1019,4 +1019,173 @@ input[type='color'] {
 .sound:focus-visible {
   outline: 2px solid #c9a24a;
   outline-offset: 2px;
+}
+
+/*
+ * A phone on its side: wide, and very short. Bars above and below the picture
+ * would leave it a sliver, so the buttons and the ornaments go in a column down
+ * the right and the picture has the full height.
+ */
+@media (orientation: landscape) and (max-height: 520px) {
+  .desk,
+  .long,
+  .seed {
+    display: none !important;
+  }
+
+  .short {
+    display: inline;
+  }
+
+  .app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 172px;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .work {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    min-width: 0;
+  }
+
+  .toolbar {
+    grid-column: 2;
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 8px calc(8px + env(safe-area-inset-right)) 8px 8px;
+    border-bottom: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .toolbar .group {
+    display: contents;
+  }
+
+  .toolbar .label {
+    display: none;
+  }
+
+  .toolbar .label.lead {
+    display: block;
+    grid-column: 1 / -1;
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .toolbar .chip {
+    min-width: 0;
+    padding: 7px 2px;
+    font-size: 13px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .chip.make {
+    margin-left: 0;
+  }
+
+  .tray {
+    grid-column: 2;
+    grid-row: 2;
+    align-content: flex-start;
+    gap: 6px;
+    padding: 8px calc(8px + env(safe-area-inset-right)) 8px 8px;
+    border-left: 1px solid var(--line);
+    overflow-y: auto;
+  }
+
+  .shelf {
+    flex: 1 0 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .shelf .ornament {
+    width: auto;
+    min-width: 0;
+    height: auto;
+    aspect-ratio: 1;
+    padding: 4px;
+  }
+
+  .hint {
+    min-width: 0;
+    font-size: 11px;
+  }
+
+  /* Over the picture, not a row of its own: there is no height to give it. */
+  .notice {
+    position: fixed;
+    left: 0;
+    right: 172px;
+    top: 0;
+    z-index: 5;
+    font-size: 13px;
+  }
+
+  .stage:not(:fullscreen) {
+    padding: 0;
+  }
+
+  .stage:not(:fullscreen) .sheet canvas {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .panel {
+    width: 236px;
+    padding: 8px 10px 14px;
+    font-size: 13px;
+  }
+
+  /* A card that was sent: only three buttons, so a narrower column and a bigger picture. */
+  .app.received {
+    grid-template-columns: minmax(0, 1fr) 128px;
+  }
+
+  .app.received .toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .app.received .toolbar .chip {
+    padding: 9px 2px;
+    font-size: 14px;
+  }
+
+  .app.received .notice {
+    right: 128px;
+  }
+
+  .panel section.phone {
+    display: flex;
+  }
+
+  .panel-close {
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0 0 8px auto;
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+}
+
+/* A tablet held upright: the same layout as a phone, but wide enough for the ornaments in one row. */
+@media (orientation: portrait) and (min-width: 620px) and (max-width: 1100px) {
+  .shelf {
+    grid-template-columns: repeat(11, 48px);
+    justify-content: start;
+    gap: 8px;
+  }
+
+  .toolbar .chip {
+    padding: 12px 4px;
+    font-size: 16px;
+  }
 }

@@ -29,7 +29,7 @@ import { Cover } from './Cover';
 import { play } from './sounds';
 import { NoteCard } from './NoteCard';
 import { boughs, rehang } from './rehang';
-import { CARD_MAX, CARD_PREFIX, pack, unpack } from './share';
+import { CARD_MAX, CARD_PREFIX, fatten, pack, slim, unpack } from './share';
 import { StickerIcon } from './StickerIcon';
 
 const prefersReducedMotion = (): boolean =>
@@ -115,7 +115,7 @@ const WRITING = 0.1;
 /** The sheet as it is stored and shared: wide. On a phone held upright only its upright middle is painted. */
 const WIDE = 1778;
 const UPRIGHT = 800;
-const PHONE = '(orientation: portrait) and (max-width: 760px)';
+const PHONE = '(orientation: portrait) and (max-width: 1100px)';
 const within = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 /** What is on offer in the tray: a sticker, in a colour. */
@@ -309,7 +309,7 @@ export function App() {
     unpack(window.location.hash.slice(CARD_PREFIX.length))
       .then((value) => {
         if (cancelled) return;
-        const raw = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+        const raw = fatten(value);
         const themeId = typeof raw.t === 'string' && themes.some((t) => t.id === raw.t) ? raw.t : null;
         if (!Number.isInteger(raw.s) || themeId === null) throw new Error('not a card');
         setSeed(raw.s as number);
@@ -341,7 +341,7 @@ export function App() {
   const share = async (): Promise<void> => {
     try {
       const kept = chosen ? hung.map((o) => (o.id === chosen && draft.trim() ? { ...o, note: draft.trim().slice(0, NOTE_MAX) } : o)) : hung;
-      const code = await pack({ v: 2, s: seed, t: theme, c: scene, k: look, h: kept });
+      const code = await pack(slim({ s: seed, t: theme, c: scene, k: look, h: kept }, { scene: DEFAULT_SCENE, look: DEFAULT_LOOK }));
       const link = `${window.location.origin}${window.location.pathname}${CARD_PREFIX}${code}`;
       if (code.length > CARD_MAX) {
         setShared({ text: '装饰和藏的话太多，链接太长了，有的聊天软件会截断。可以少挂几件再试。', link });
@@ -522,6 +522,23 @@ export function App() {
       setError(reason instanceof Error ? reason.message : String(reason));
     }
   }, [ready, picture, composed, card, sealed]);
+
+  // The name of the page, which is what a chat app or a bookmark shows: for a card, whose it is.
+  const cardTo = scene.greet.to.trim();
+  const cardFrom = scene.greet.from.trim();
+  useEffect(() => {
+    if (!received) {
+      document.title = '手绘圣诞树';
+    } else if (cardFrom && cardTo) {
+      document.title = `${cardFrom}送给${cardTo}的圣诞树`;
+    } else if (cardFrom) {
+      document.title = `${cardFrom}送你的圣诞树`;
+    } else if (cardTo) {
+      document.title = `送给${cardTo}的圣诞树`;
+    } else {
+      document.title = '有人送了你一棵圣诞树';
+    }
+  }, [received, cardTo, cardFrom]);
 
   /** Open the front of the card: the tree is painted from the first stroke. */
   const unseal = (): void => {
@@ -796,7 +813,7 @@ export function App() {
   const written = signed ? 1 : Math.min(1, Math.max(0, (progress - (1 - WRITING)) / WRITING));
 
   return (
-    <main className={panel && !viewing && !received ? 'app adjusting' : 'app'}>
+    <main className={received ? 'app received' : panel && !viewing ? 'app adjusting' : 'app'}>
       {received ? (
         <header className="toolbar">
           <span className="label lead">有人送了你一棵圣诞树</span>
