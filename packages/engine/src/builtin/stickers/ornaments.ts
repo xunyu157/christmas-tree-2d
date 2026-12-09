@@ -206,4 +206,155 @@ export const giftSticker = defineSticker({
   },
 });
 
-export const builtinStickers = [lightSticker, starSticker, bowSticker, bellSticker, giftSticker] as const;
+const CREAM = '#fffaf0';
+
+/** A candy cane: a white crook wound with stripes of its colour. */
+export const caneSticker = defineSticker({
+  id: 'cane',
+  label: { zh: '拐杖糖', en: 'Candy cane' },
+  color: '#e0465a',
+  size: 92,
+  shape(ctx) {
+    const part = 'charm';
+    // The middle of the stick, foot to tip: straight up, then over in a half circle and a little way down.
+    const spine: [number, number][] = [];
+    for (let i = 0; i <= 6; i++) spine.push([0.14, 0.46 - (i / 6) * 0.6]);
+    for (let i = 1; i <= 8; i++) {
+      const a = (i / 8) * Math.PI;
+      spine.push([-0.06 + Math.cos(a) * 0.2, -0.14 - Math.sin(a) * 0.2]);
+    }
+    spine.push([-0.26, -0.06]);
+    const half = 0.075;
+    const side = (i: number, way: 1 | -1): [number, number] => {
+      const [x, y] = spine[i]!;
+      const [ax, ay] = spine[Math.max(0, i - 1)]!;
+      const [bx, by] = spine[Math.min(spine.length - 1, i + 1)]!;
+      const length = Math.hypot(bx - ax, by - ay) || 1;
+      return [x - ((by - ay) / length) * half * way, y + ((bx - ax) / length) * half * way];
+    };
+    const stick = place(ctx, [...spine.map((_, i) => side(i, 1)), ...spine.map((_, i) => side(i, -1)).reverse()]);
+    // Stripes: every other stretch of the stick, cut on the slant.
+    const stripes: Vec2[][] = [];
+    for (let i = 1; i + 2 < spine.length; i += 2) {
+      stripes.push(place(ctx, [side(i, 1), side(i + 1, 1), side(i + 2, -1), side(i + 1, -1)]));
+    }
+    return {
+      frame: [outline(stick, part, ctx.size)],
+      details: [],
+      fills: [{ rings: [stick], color: CREAM, part }, ...stripes.map((ring) => ({ rings: [ring], color: ctx.color, part }))],
+    };
+  },
+});
+
+/** A stocking with a white cuff, toe and heel. */
+export const stockingSticker = defineSticker({
+  id: 'stocking',
+  label: { zh: '圣诞袜', en: 'Stocking' },
+  color: '#d8404f',
+  size: 88,
+  shape(ctx) {
+    const part = 'charm';
+    // The leg comes straight down, the foot goes off to the left.
+    const sock = rounded(
+      place(ctx, [
+        [-0.14, -0.3],
+        [0.2, -0.3],
+        [0.21, 0.14],
+        [0.24, 0.3],
+        [0.14, 0.46],
+        [-0.3, 0.47],
+        [-0.47, 0.4],
+        [-0.46, 0.22],
+        [-0.3, 0.13],
+        [-0.14, 0.08],
+      ]),
+      1,
+    );
+    const cuff = rounded(
+      place(ctx, [
+        [-0.22, -0.47],
+        [0.28, -0.47],
+        [0.29, -0.27],
+        [-0.22, -0.27],
+      ]),
+      1,
+    );
+    // The whole front of the foot, and the corner under the leg: big enough for a loaded brush.
+    const toe = rounded(
+      place(ctx, [
+        [-0.26, 0.13],
+        [-0.22, 0.46],
+        [-0.34, 0.46],
+        [-0.46, 0.39],
+        [-0.45, 0.23],
+        [-0.33, 0.15],
+      ]),
+      1,
+    );
+    const heel = rounded(
+      place(ctx, [
+        [0.0, 0.22],
+        [0.22, 0.2],
+        [0.23, 0.31],
+        [0.13, 0.45],
+        [-0.02, 0.45],
+      ]),
+      1,
+    );
+    return {
+      frame: [outline(sock, part, ctx.size), outline(cuff, part, ctx.size)],
+      details: [],
+      fills: [
+        { rings: [sock], color: ctx.color, part },
+        { rings: [toe], color: CREAM, part },
+        { rings: [heel], color: CREAM, part },
+        { rings: [cuff], color: CREAM, part },
+      ],
+    };
+  },
+});
+
+/** A gingerbread man with icing buttons. */
+export const gingerbreadSticker = defineSticker({
+  id: 'gingerbread',
+  label: { zh: '姜饼人', en: 'Gingerbread man' },
+  color: '#c98a52',
+  size: 92,
+  shape(ctx) {
+    const part = 'figure';
+    const side: [number, number][] = [
+      [0.07, -0.16],
+      [0.36, -0.2],
+      [0.42, -0.08],
+      [0.14, 0.0],
+      [0.14, 0.12],
+      [0.3, 0.4],
+      [0.16, 0.48],
+      [0.0, 0.24],
+    ];
+    const body = rounded(place(ctx, [...side, ...side.slice(0, -1).map(([x, y]): [number, number] => [-x, y]).reverse()]), 2);
+    const head = circlePoints({ x: ctx.at.x, y: ctx.at.y - ctx.size * 0.3 }, ctx.size * 0.17, 16);
+    const dot = (x: number, y: number, r: number): Vec2[] => circlePoints({ x: ctx.at.x + x * ctx.size, y: ctx.at.y + y * ctx.size }, ctx.size * r, 8);
+    const icing = [dot(0, -0.05, 0.035), dot(0, 0.08, 0.035), dot(-0.065, -0.33, 0.026), dot(0.065, -0.33, 0.026)];
+    return {
+      frame: [outline(body, part, ctx.size), outline(head, part, ctx.size)],
+      details: [],
+      fills: [
+        { rings: [body], color: ctx.color, part },
+        { rings: [head], color: ctx.color, part },
+        ...icing.map((ring) => ({ rings: [ring], color: CREAM, part: 'charm' })),
+      ],
+    };
+  },
+});
+
+export const builtinStickers = [
+  lightSticker,
+  starSticker,
+  bowSticker,
+  bellSticker,
+  giftSticker,
+  caneSticker,
+  stockingSticker,
+  gingerbreadSticker,
+] as const;

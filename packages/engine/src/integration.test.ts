@@ -590,6 +590,21 @@ describe('hung ornaments', () => {
     expect(quick).toEqual(buildScene(doc, registry).hotspots);
   });
 
+  it('paints every ornament in the tray in every look, as something that can be touched', () => {
+    const kinds = ['light', 'star', 'bow', 'bell', 'gift', 'cane', 'stocking', 'gingerbread'];
+    for (const theme of ['oil', 'crayon', 'marker', 'pixel']) {
+      const bare = buildScene(hang(theme, []), registry);
+      kinds.forEach((sticker, i) => {
+        const size = registry.sticker(sticker).size;
+        const scene = buildScene(hang(theme, [{ id: 'x', sticker, x: 500 + i * 40, y: 500, size, seed: 3 }]), registry);
+        expect(scene.ribbons.length, `${sticker} in ${theme}`).toBeGreaterThan(bare.ribbons.length);
+        const spot = scene.hotspots.find((h) => h.object === 'x');
+        expect(spot, `${sticker} in ${theme}`).toBeDefined();
+        expect(spot!.radius).toBeLessThan(size);
+      });
+    }
+  });
+
   it('fails clearly for an ornament that is not installed', () => {
     expect(() => buildScene(hang('oil', [{ ...bow, sticker: 'nope' }]), registry)).toThrow(PluginError);
   });

@@ -26,6 +26,7 @@ import {
 } from './choices';
 import { Customize } from './Customize';
 import { Cover } from './Cover';
+import { play } from './sounds';
 import { NoteCard } from './NoteCard';
 import { boughs, rehang } from './rehang';
 import { CARD_MAX, CARD_PREFIX, pack, unpack } from './share';
@@ -107,6 +108,8 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
+const SOUND_KEY = 'christmastree-2d:sound:v1';
+
 const WRITING = 0.1;
 
 /** The sheet as it is stored and shared: wide. On a phone held upright only its upright middle is painted. */
@@ -132,6 +135,9 @@ const TRAY: readonly TrayItem[] = [
   { key: 'bow', sticker: 'bow', name: '蝴蝶结' },
   { key: 'bell', sticker: 'bell', name: '铃铛' },
   { key: 'gift', sticker: 'gift', name: '礼物' },
+  { key: 'cane', sticker: 'cane', name: '拐杖糖' },
+  { key: 'stocking', sticker: 'stocking', name: '圣诞袜' },
+  { key: 'gingerbread', sticker: 'gingerbread', name: '姜饼人' },
 ];
 
 /** A finger has to travel this far (px) before a press counts as a drag. */
@@ -270,6 +276,24 @@ export function App() {
   const [shared, setShared] = useState<{ text: string; link?: string } | null>(null);
   /** The picture as an image, held up to be pressed and saved, where it cannot simply be downloaded. */
   const [keepsake, setKeepsake] = useState<string | null>(null);
+  /** Whether touches make a sound. It is the listener's own choice, so it stays on this device and out of the link. */
+  const [sound, setSound] = useState(() => {
+    try {
+      return window.localStorage.getItem(SOUND_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const toggleSound = (): void => {
+    const next = !sound;
+    setSound(next);
+    if (next) play('light', 0.6);
+    try {
+      window.localStorage.setItem(SOUND_KEY, next ? 'on' : 'off');
+    } catch {
+      // Not remembered, then.
+    }
+  };
 
   // Open the card in the address, if there is one. Whatever it holds is checked like anything from outside.
   useEffect(() => {
@@ -502,6 +526,7 @@ export function App() {
   /** Open the front of the card: the tree is painted from the first stroke. */
   const unseal = (): void => {
     setSealed(false);
+    if (sound) play('open');
     // Already painted (the maker trying it out): paint it again. Otherwise the effect above starts it.
     if (shownSeed.current !== null) {
       setSigned(false);
@@ -707,7 +732,12 @@ export function App() {
     // A press that never became a drag is a touch: whatever is there answers.
     const at = onSheet(e.clientX, e.clientY);
     if (!at) return;
-    viewRef.current?.touch(at.x, at.y);
+    const spot = viewRef.current?.touch(at.x, at.y);
+    if (sound) {
+      const up = 1 - at.y / 1000;
+      if (spot) play(spot.kind, up);
+      else play(up < 0.12 ? 'snow' : 'sky');
+    }
     const object = held.object;
     if (viewing) {
       if (object?.note) setOpened(object.note);
@@ -724,6 +754,7 @@ export function App() {
   const greet = scene.greet;
   const greeting = greet.on ? greet.text.trim() || DEFAULT_GREETING : undefined;
   const dark = luminance(picture.theme.palette.paper) < 0.4;
+  const surround = picture.theme.palette.paper;
   const ink = greet.color ?? (dark ? '#fbf7ff' : '#2a2826');
   // In hundredths of the sheet's height, so it keeps its size beside the tree on any width of sheet.
   const greetingSize = (greeting ? Math.min(7.7, 120 / Math.max(1, inkLength(greeting))) : 7.7) * greet.size;
@@ -899,7 +930,29 @@ export function App() {
         </div>
       )}
 
-      <section className={viewing ? 'stage viewing' : 'stage'} ref={stageRef}>
+      <section
+        className={viewing ? 'stage viewing' : 'stage'}
+        ref={stageRef}
+        // Looking at a card, what is left of the screen around the sheet is more of the same night, not a desk.
+        style={viewing ? { background: surround } : undefined}
+      >
+        <button
+          type="button"
+          className={sound ? 'sound' : 'sound off'}
+          aria-pressed={sound}
+          aria-label={sound ? '声音：开' : '声音：关'}
+          title={sound ? '点画面有声音 · 点这里关掉' : '声音已关 · 点这里打开'}
+          onClick={toggleSound}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" />
+            {sound ? (
+              <path d="M15 9a4.2 4.2 0 0 1 0 6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            ) : (
+              <path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            )}
+          </svg>
+        </button>
         <div
           ref={hostRef}
           className="sheet"

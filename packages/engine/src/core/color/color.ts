@@ -1,11 +1,18 @@
-import { converter, formatHex, parse } from 'culori';
+import { formatHex, modeLrgb, modeOklab, modeOklch, modeRgb, parse, useMode } from 'culori/fn';
 import type { Rng } from '../random/rng';
 
 /** sRGB colour, each channel in [0, 1]. */
 export type Rgb = readonly [r: number, g: number, b: number];
 
-const toRgb = converter('rgb');
-const toOklch = converter('oklch');
+/*
+ * Only the colour spaces used here are brought in (the library's main entry
+ * registers all thirty of them). sRGB also brings the parsers for hex, named
+ * and rgb() colours; linear RGB and OKLab are the steps between sRGB and OKLCH.
+ */
+useMode(modeLrgb);
+useMode(modeOklab);
+const toRgb = useMode(modeRgb);
+const toOklch = useMode(modeOklch);
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 

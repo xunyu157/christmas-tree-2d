@@ -5,6 +5,9 @@ const DEFAULT_COLOR: Readonly<Record<string, string>> = {
   bow: '#f08fb8',
   bell: '#f2c867',
   gift: '#9db8f2',
+  cane: '#e0465a',
+  stocking: '#d8404f',
+  gingerbread: '#c98a52',
 };
 
 interface Props {
@@ -57,6 +60,34 @@ export function StickerIcon({ sticker, color }: Props) {
           <rect x="-38" y="-20" width="76" height="62" fill={fill} />
           <rect x="-45" y="-38" width="90" height="20" fill={fill} />
           <rect x="-8" y="-38" width="16" height="80" fill="#f5dfae" />
+        </>
+      )}
+      {sticker === 'cane' && (
+        <>
+          <path d="M14,46 V-14 A20,20 0 0 0 -26,-14 V-6" fill="none" stroke="#fffaf0" strokeWidth="15" strokeLinecap="round" />
+          <path d="M14,46 V-14 A20,20 0 0 0 -26,-14 V-6" fill="none" stroke={fill} strokeWidth="15" strokeDasharray="9 11" />
+        </>
+      )}
+      {sticker === 'stocking' && (
+        <>
+          <path d="M-14,-30 H20 V14 L24,30 L14,46 L-30,47 L-47,40 L-46,22 L-30,13 L-14,8 Z" fill={fill} strokeLinejoin="round" />
+          <rect x="-22" y="-47" width="51" height="20" rx="5" fill="#fffaf0" />
+          <path d="M-26,13 L-22,46 L-34,46 L-46,39 L-45,23 L-33,15 Z" fill="#fffaf0" />
+          <path d="M0,22 L22,20 L23,31 L13,45 L-2,45 Z" fill="#fffaf0" />
+        </>
+      )}
+      {sticker === 'gingerbread' && (
+        <>
+          <g fill={fill}>
+            <circle cy="-30" r="17" />
+            <path d="M7,-16 L36,-20 L42,-8 L14,0 V12 L30,40 L16,48 L0,24 L-16,48 L-30,40 L-14,12 V0 L-42,-8 L-36,-20 L-7,-16 Z" strokeLinejoin="round" />
+          </g>
+          <g fill="#fffaf0">
+            <circle cy="-5" r="3.5" />
+            <circle cy="8" r="3.5" />
+            <circle cx="-6.5" cy="-33" r="2.6" />
+            <circle cx="6.5" cy="-33" r="2.6" />
+          </g>
         </>
       )}
     </svg>
