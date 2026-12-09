@@ -232,6 +232,35 @@ export function App() {
   const [progress, setProgress] = useState(0);
   const [paper, setPaper] = useState<Box | null>(null);
   const [hung, setHung] = useState<PlacedObject[]>(loadHung);
+  /*
+   * What was on the tree before each of the maker's last changes to it, oldest
+   * first, so that a slip of the finger can be taken back. Only the ornaments:
+   * the tree and the scene can simply be chosen again.
+   */
+  const [past, setPast] = useState<PlacedObject[][]>([]);
+  const hungNow = useRef(hung);
+  hungNow.current = hung;
+  const lastChange = useRef({ kind: '', at: 0 });
+  /** Call just before changing the ornaments. A run of the same kind of change (a slider being dragged) is one step. */
+  const remember = useCallback((kind: string): void => {
+    const now = Date.now();
+    const again = kind !== '' && lastChange.current.kind === kind && now - lastChange.current.at < 1500;
+    lastChange.current = { kind, at: now };
+    if (again) return;
+    const before = hungNow.current;
+    setPast((steps) => [...steps.slice(-29), before]);
+  }, []);
+  const pastNow = useRef(past);
+  pastNow.current = past;
+  const undo = useCallback((): void => {
+    const steps = pastNow.current;
+    const before = steps[steps.length - 1];
+    if (!before) return;
+    lastChange.current = { kind: '', at: 0 };
+    setChosen(null);
+    setHung(before);
+    setPast(steps.slice(0, -1));
+  }, []);
   const [carried, setCarried] = useState<Carried | null>(null);
   /** Once the picture has been drawn through, the greeting stays written. */
   const [signed, setSigned] = useState(false);
@@ -473,7 +502,8 @@ export function App() {
       void _greet;
       const fresh = createDefaultDocument({ seed: nextSeed, theme: nextTheme });
       const next = dress({ ...fresh, canvas: { ...fresh.canvas, width: sheetWidth } }, nextDrawn, nextLook, registry);
-      // Worked out on the sheet in use, kept as on the wide one.
+      // Worked out on the sheet in use, kept as on the wide one. Steps back would hang things where the old tree was.
+      setPast([]);
       setHung((items) =>
         rehang(
           items.map((o) => ({ ...o, x: across(o.x) })),
@@ -595,6 +625,8 @@ export function App() {
 
   const keepNote = useCallback((id: string, text: string): void => {
     const note = text.trim().slice(0, NOTE_MAX);
+    const was = hungNow.current.find((o) => o.id === id);
+    if (was && (was.note ?? '') !== note) remember(`note:${id}`);
     setHung((items) =>
       items.map((o) => {
         if (o.id !== id || (o.note ?? '') === note) return o;
@@ -603,7 +635,7 @@ export function App() {
         return note ? { ...rest, note } : rest;
       }),
     );
-  }, []);
+  }, [remember]);
 
   // To whoever receives it: now and then an ornament with words in it gives a glint.
   useEffect(() => {
@@ -657,6 +689,20 @@ export function App() {
   }, []);
 
   // While something is carried, follow the pointer wherever it goes, and let go on release.
+  // Ctrl+Z (or ⌘Z) takes back the last change to the ornaments, unless something is being typed.
+  useEffect(() => {
+    if (viewing) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key.toLowerCase() !== 'z' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      const where = e.target instanceof HTMLElement ? e.target : null;
+      if (where && (where.tagName === 'INPUT' || where.tagName === 'TEXTAREA' || where.isContentEditable)) return;
+      e.preventDefault();
+      undo();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [viewing, undo]);
+
   const isCarrying = carried !== null;
   useEffect(() => {
     if (!isCarrying) return;
@@ -684,13 +730,19 @@ export function App() {
             seed: randomSeed(),
           };
       paintFrom.current = object.id;
+      // One taken from the tray is a new step; one lifted off the tree was remembered when it was lifted.
+      if (!held.from) remember('');
       setHung((items) => [...items.filter((o) => o.id !== object.id), object]);
     };
     const cancel = (): void => {
       // Interrupted (a call, a gesture the system took over): put a lifted ornament back.
       const back = carrying.current?.from;
       carry(null);
-      if (back) setHung((items) => [...items, back]);
+      if (back) {
+        setHung((items) => [...items, back]);
+        // Nothing changed after all: forget the step that lifting it made.
+        setPast((steps) => steps.slice(0, -1));
+      }
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', drop);
@@ -731,6 +783,7 @@ export function App() {
     // Lifted off the tree: it leaves the picture and rides with the pointer.
     const object = held.object;
     press.current = null;
+    remember('');
     setHung((items) => items.filter((o) => o.id !== object.id));
     carry({
       sticker: object.sticker,
@@ -806,6 +859,7 @@ export function App() {
   /** Change the ornament being edited. */
   const reshape = (patch: Partial<PlacedObject>): void => {
     if (!chosen) return;
+    remember(`shape:${chosen}:${Object.keys(patch).join()}`);
     setHung((items) => items.map((o) => (o.id === chosen ? { ...o, ...patch } : o)));
   };
 
@@ -1106,6 +1160,7 @@ export function App() {
             type="button"
             className="chip"
             onClick={() => {
+              remember('');
               setHung((items) => items.filter((o) => o.id !== chosenObject.id));
               setChosen(null);
             }}
@@ -1150,9 +1205,22 @@ export function App() {
             '画完就可以挂装饰了'
           )}
         </p>
-        <button type="button" className="chip" disabled={hung.length === 0} onClick={() => setHung([])}>
-          全部摘掉
-        </button>
+        <span className="tray-ends">
+          <button type="button" className="chip" disabled={past.length === 0} title="撤销上一步（Ctrl+Z）" onClick={undo}>
+            撤销
+          </button>
+          <button
+            type="button"
+            className="chip"
+            disabled={hung.length === 0}
+            onClick={() => {
+              remember('');
+              setHung([]);
+            }}
+          >
+            全部摘掉
+          </button>
+        </span>
       </footer>
       )}
 

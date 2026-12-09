@@ -663,7 +663,7 @@ input[type='color'] {
 }
 
 .short,
-.panel-close,
+.panel-head,
 .panel section.phone {
   display: none;
 }
@@ -1188,4 +1188,106 @@ input[type='color'] {
     padding: 12px 4px;
     font-size: 16px;
   }
+}
+
+/*
+ * On a small screen the panel is short, and its parts are many: one part at a
+ * time, picked from a row of tabs that stays at the top with the button that
+ * puts the panel away.
+ */
+@media (orientation: portrait) and (max-width: 1100px), (orientation: landscape) and (max-height: 520px) {
+  .panel-head {
+    position: sticky;
+    top: -12px;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: -12px -14px 12px;
+    padding: 8px 10px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .tabs {
+    display: flex;
+    flex: 1;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .tab {
+    padding: 7px 9px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 14px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .tab.active {
+    background: #26222e;
+    color: #fff;
+  }
+
+  .panel .panel-close {
+    position: static;
+    display: block;
+    margin: 0;
+    padding: 7px 12px;
+  }
+
+  .panel section,
+  .panel section.phone {
+    display: none;
+  }
+
+  .panel section.shown {
+    display: flex;
+    margin-bottom: 0;
+    border-bottom: 0;
+  }
+
+  /* The tab already says which part this is. */
+  .panel section > h2 {
+    display: none;
+  }
+}
+
+/* A phone on its side: the panel is narrow, and the 调整 button beside it already puts it away. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .panel-head {
+    top: -8px;
+    margin: -8px -10px 8px;
+    padding: 6px;
+  }
+
+  .tabs {
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  .tab {
+    padding: 6px 7px;
+    font-size: 13px;
+  }
+
+  .panel .panel-close {
+    display: none;
+  }
+}
+
+/* 撤销 and 全部摘掉 keep together at the end of the tray. */
+.tray-ends {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.tray-ends .chip {
+  white-space: nowrap;
 }

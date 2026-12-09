@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FONTS, GREETING_MAX, NAME_MAX, DEFAULT_GREETING, type FontId, type Own, type SceneChoice, type TreeLook } from './choices';
 
 /** Ready-made colourings for a tree painted on a dark sheet: sheet, tree, star, lights. */
@@ -17,6 +17,16 @@ const SKIES: readonly { name: string; paper: string }[] = [
   { name: '墨绿', paper: '#0f2420' },
   { name: '雪夜灰', paper: '#2c3442' },
 ];
+
+/** The parts of the panel. On a small screen one is shown at a time, picked from a row of tabs. */
+const TABS = [
+  ['tree', '树'],
+  ['scene', '背景'],
+  ['greet', '祝福语'],
+  ['cover', '封面'],
+  ['style', '画风'],
+] as const;
+type Tab = (typeof TABS)[number][0];
 
 const INKS = ['#fbf7ff', '#f5dfae', '#ffc9dd', '#bfe0ff', '#2a2826'];
 
@@ -67,14 +77,33 @@ export function Customize({ scene, look, own, onScene, onLook, onClose, children
   const setGreet = (patch: Partial<SceneChoice['greet']>): void => onScene({ ...scene, greet: { ...greet, ...patch } });
   const untouched =
     look.leaf === null && look.star === null && look.lights === null && scene.paper === null;
+  const [tab, setTab] = useState<Tab>('tree');
+  /** Marks the part in view; only a small screen hides the others. */
+  const part = (name: Tab, extra = ''): string => `${extra}${tab === name ? ' shown' : ''}`.trim();
 
   return (
     <aside className="panel" aria-label="调整">
-      <button type="button" className="chip panel-close" onClick={onClose}>
-        调好了
-      </button>
-      {children && <section className="phone">{children}</section>}
-      <section>
+      <div className="panel-head">
+        <div className="tabs" role="tablist" aria-label="调整哪一部分">
+          {TABS.filter(([name]) => name !== 'style' || children).map(([name, label]) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              aria-selected={tab === name}
+              className={tab === name ? 'tab active' : 'tab'}
+              onClick={() => setTab(name)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="chip panel-close" onClick={onClose}>
+          调好了
+        </button>
+      </div>
+      {children && <section className={part('style', 'phone')}>{children}</section>}
+      <section className={part('tree')}>
         <h2>树</h2>
         {own.dark && (
           <div className="swatches" role="group" aria-label="配色方案">
@@ -119,9 +148,20 @@ export function Customize({ scene, look, own, onScene, onLook, onClose, children
             onChange={(garlands) => onLook({ ...look, garlands })}
           />
         )}
+        <button
+          type="button"
+          className="chip"
+          disabled={untouched}
+          onClick={() => {
+            onScene({ ...scene, paper: null });
+            onLook({ ...look, leaf: null, star: null, lights: null });
+          }}
+        >
+          颜色全部还原
+        </button>
       </section>
 
-      <section>
+      <section className={part('scene')}>
         <h2>背景</h2>
         <Colour label="背景颜色" value={scene.paper} fallback={own.paper} onChange={(paper) => onScene({ ...scene, paper })} />
         {own.dark && (
@@ -170,7 +210,7 @@ export function Customize({ scene, look, own, onScene, onLook, onClose, children
         </label>
       </section>
 
-      <section>
+      <section className={part('greet')}>
         <h2>祝福语</h2>
         <label className="row check">
           <input type="checkbox" checked={greet.on} onChange={(e) => setGreet({ on: e.target.checked })} />
@@ -232,7 +272,7 @@ export function Customize({ scene, look, own, onScene, onLook, onClose, children
         <p className="tip">在画面上直接拖动祝福语可以换位置。</p>
       </section>
 
-      <section>
+      <section className={part('cover')}>
         <h2>卡片封面</h2>
         <label className="row">
           <span>送给谁</span>
@@ -258,18 +298,6 @@ export function Customize({ scene, look, own, onScene, onLook, onClose, children
         </label>
         <p className="tip">对方打开链接先看到封面，点一下拆开，树才开始画。点"预览"可以先看看。</p>
       </section>
-
-      <button
-        type="button"
-        className="chip"
-        disabled={untouched}
-        onClick={() => {
-          onScene({ ...scene, paper: null });
-          onLook({ ...look, leaf: null, star: null, lights: null });
-        }}
-      >
-        颜色全部还原
-      </button>
     </aside>
   );
 }
