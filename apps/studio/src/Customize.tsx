@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { FONTS, GREETING_MAX, DEFAULT_GREETING, type FontId, type Own, type SceneChoice, type TreeLook } from './choices';
+import { FONTS, GREETING_MAX, NAME_MAX, DEFAULT_GREETING, type FontId, type Own, type SceneChoice, type TreeLook } from './choices';
 
 /** Ready-made colourings for a tree painted on a dark sheet: sheet, tree, star, lights. */
 const SCHEMES: readonly { name: string; paper: string | null; leaf: string | null; star: string | null; lights: string | null }[] = [
@@ -230,6 +230,33 @@ export function Customize({ scene, look, own, onScene, onLook, onClose, children
           />
         </div>
         <p className="tip">在画面上直接拖动祝福语可以换位置。</p>
+      </section>
+
+      <section>
+        <h2>卡片封面</h2>
+        <label className="row">
+          <span>送给谁</span>
+          <input
+            className="field"
+            type="text"
+            placeholder="对方的名字，可不填"
+            maxLength={NAME_MAX}
+            value={greet.to}
+            onChange={(e) => setGreet({ to: e.target.value })}
+          />
+        </label>
+        <label className="row">
+          <span>署名</span>
+          <input
+            className="field"
+            type="text"
+            placeholder="你的名字，可不填"
+            maxLength={NAME_MAX}
+            value={greet.from}
+            onChange={(e) => setGreet({ from: e.target.value })}
+          />
+        </label>
+        <p className="tip">对方打开链接先看到封面，点一下拆开，树才开始画。点"预览"可以先看看。</p>
       </section>
 
       <button

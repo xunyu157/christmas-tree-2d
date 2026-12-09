@@ -2,7 +2,7 @@ import {
   createDefaultDocument,
   createDefaultRegistry,
   findHotspots,
-  TreeView,
+  type TreeView,
   type PlacedObject,
   type TreeDocument,
 } from '@christmastree-2d/engine';
@@ -25,6 +25,7 @@ import {
   type TreeLook,
 } from './choices';
 import { Customize } from './Customize';
+import { Cover } from './Cover';
 import { NoteCard } from './NoteCard';
 import { boughs, rehang } from './rehang';
 import { CARD_MAX, CARD_PREFIX, pack, unpack } from './share';
@@ -67,6 +68,13 @@ function useSettled<T>(value: T, ms: number): T {
 const ORNAMENT_COLOURS = ['#fffaf0', '#ffb3d1', '#a8d4ff', '#ffe08a', '#f08fb8', '#f2c867', '#9db8f2', '#e2493f', '#58b876'];
 
 /** The share of the drawing time left for the writing. */
+/*
+ * The renderer is most of the page's weight, so it is fetched on its own,
+ * starting now: the toolbar, the panel and the front of a card are on screen
+ * and usable while it arrives.
+ */
+const drawing = import('@christmastree-2d/engine/view');
+
 const WRITING = 0.1;
 
 /** The sheet as it is stored and shared: wide. On a phone held upright only its upright middle is painted. */
@@ -169,6 +177,8 @@ export function App() {
   const stageRef = useRef<HTMLElement>(null);
   const viewRef = useRef<TreeView | null>(null);
   const shownSeed = useRef<number | null>(null);
+  /** The picture last handed to the view, so that it is not handed over again for nothing. */
+  const shownPicture = useRef<TreeDocument | null>(null);
   /** The ornament whose painting should be watched on the next redraw. */
   const paintFrom = useRef<string | null>(null);
   /** A press on the sheet that may yet turn into a drag. */
@@ -222,6 +232,8 @@ export function App() {
     window.location.hash.startsWith(CARD_PREFIX) ? 'opening' : 'none',
   );
   const received = card === 'shown';
+  /** The front of the card is still closed: whoever is looking has not opened it yet. */
+  const [sealed, setSealed] = useState(false);
   /** What came of asking for a link to share. */
   const [shared, setShared] = useState<{ text: string; link?: string } | null>(null);
 
@@ -254,6 +266,7 @@ export function App() {
             .map((o) => (o.note ? { ...o, note: o.note.slice(0, NOTE_MAX) } : o)),
         );
         setViewing(true);
+        setSealed(true);
         setCard('shown');
       })
       .catch(() => {
@@ -343,7 +356,8 @@ export function App() {
     let cancelled = false;
     let view: TreeView | undefined;
 
-    TreeView.create(host, { registry, speed: 1.8, onProgress: setProgress })
+    drawing
+      .then(({ TreeView: View }) => View.create(host, { registry, speed: 1.8, onProgress: setProgress }))
       .then((created) => {
         if (cancelled) {
           created.destroy();
@@ -364,6 +378,7 @@ export function App() {
       view?.destroy();
       viewRef.current = null;
       shownSeed.current = null;
+      shownPicture.current = null;
       setReady(false);
     };
   }, [registry]);
@@ -426,6 +441,10 @@ export function App() {
     // opened (a card from a link): wait for it, or the wrong tree would be drawn first and
     // the right one would then appear all at once instead of being painted.
     if (shownSeed.current === null && picture !== composed) return;
+    // A card that came in a link is not painted until its front has been opened.
+    if (shownSeed.current === null && sealed) return;
+    // Something else brought us here (the front of the card opening or closing): the picture is as it was.
+    if (shownPicture.current === picture) return;
     const watch = paintFrom.current;
     paintFrom.current = null;
     try {
@@ -438,11 +457,22 @@ export function App() {
         view.setDocument(picture, { animate: false });
       }
       shownSeed.current = picture.seed;
+      shownPicture.current = picture;
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     }
-  }, [ready, picture, composed, card]);
+  }, [ready, picture, composed, card, sealed]);
+
+  /** Open the front of the card: the tree is painted from the first stroke. */
+  const unseal = (): void => {
+    setSealed(false);
+    // Already painted (the maker trying it out): paint it again. Otherwise the effect above starts it.
+    if (shownSeed.current !== null) {
+      setSigned(false);
+      viewRef.current?.replay();
+    }
+  };
 
   useEffect(() => {
     if (ready && viewRef.current) viewRef.current.boil = boil;
@@ -778,6 +808,8 @@ export function App() {
             if (chosen) keepNote(chosen, draft);
             setChosen(null);
             setOpened(null);
+            // Trying it out starts where the other person will: at the front of the card.
+            setSealed(!viewing);
             setViewing(!viewing);
           }}
         >
@@ -867,7 +899,8 @@ export function App() {
             退出全屏
           </button>
         )}
-        {!ready && !error && <p className="waiting-note">正在铺开画纸…</p>}
+        {sealed && <Cover to={scene.greet.to.trim()} from={scene.greet.from.trim()} onOpen={unseal} />}
+        {!ready && !error && !sealed && <p className="waiting-note">正在铺开画纸…</p>}
         {error && <p className="error">出错了：{error}</p>}
       </section>
       {panel && !viewing && !received && (

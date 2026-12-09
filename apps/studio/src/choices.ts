@@ -2,6 +2,7 @@ import { hashSeed, type PluginRegistry, type TreeDocument } from '@christmastree
 
 export const GREETING_MAX = 28;
 export const NOTE_MAX = 80;
+export const NAME_MAX = 12;
 export const DEFAULT_GREETING = 'Merry Christmas';
 
 export type FontId = 'script' | 'kai' | 'serif' | 'sans';
@@ -26,6 +27,9 @@ export interface Greet {
   /** `null`: light on a dark sheet, dark on a light one. */
   color: string | null;
   font: FontId;
+  /** On the front of the card: who it is for and who it is from. Either may be empty. */
+  to: string;
+  from: string;
 }
 
 /**
@@ -59,7 +63,7 @@ export interface TreeLook {
   garlands: number | null;
 }
 
-export const DEFAULT_GREET: Greet = { on: true, text: '', x: 0.292, y: 0.984, size: 1, color: null, font: 'script' };
+export const DEFAULT_GREET: Greet = { on: true, text: '', x: 0.292, y: 0.984, size: 1, color: null, font: 'script', to: '', from: '' };
 export const DEFAULT_SCENE: SceneChoice = {
   snow: null,
   bokeh: null,
@@ -117,6 +121,8 @@ export function readScene(value: unknown): SceneChoice {
       size: within(greet.size, 0.4, 2.5, 1),
       color: colour(greet.color),
       font: font === 'kai' || font === 'serif' || font === 'sans' ? font : 'script',
+      to: typeof greet.to === 'string' ? greet.to.trim().slice(0, NAME_MAX) : '',
+      from: typeof greet.from === 'string' ? greet.from.trim().slice(0, NAME_MAX) : '',
     },
   };
 }

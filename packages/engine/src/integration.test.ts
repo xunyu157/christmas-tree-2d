@@ -609,6 +609,30 @@ describe('effects', () => {
     expect(fx.ribbons()).toEqual([]);
   });
 
+  it('answer a touch on the empty sky with a shooting star, and on the snow with a puff', () => {
+    const fx = new Effects();
+    fx.shootingStar({ x: 300, y: 200 }, 1000);
+    fx.step(16);
+    // Its tail does not reach back behind the place that was touched.
+    const first = fx.ribbons().flatMap((r) => r.points.map((p) => Math.abs(p.x - 300) - p.halfWidth));
+    expect(Math.max(...first)).toBeLessThan(40);
+    for (let t = 0; t < 400; t += 16) fx.step(16);
+    const later = fx.ribbons().flatMap((r) => r.points);
+    // It has travelled, downwards, and shed dust on the way.
+    expect(Math.max(...later.map((p) => Math.abs(p.x - 300)))).toBeGreaterThan(250);
+    expect(Math.max(...later.map((p) => p.y))).toBeGreaterThan(260);
+    expect(fx.ribbons().length).toBeGreaterThan(8);
+    for (let t = 0; t < 3000; t += 16) fx.step(16);
+    expect(fx.active).toBe(false);
+
+    fx.puff({ x: 500, y: 950 });
+    for (let t = 0; t < 200; t += 16) fx.step(16);
+    const up = fx.ribbons().flatMap((r) => r.points.map((p) => p.y));
+    expect(Math.min(...up)).toBeLessThan(940);
+    for (let t = 0; t < 3000; t += 16) fx.step(16);
+    expect(fx.active).toBe(false);
+  });
+
   it('shake a touched bough and let it settle', () => {
     const fx = new Effects();
     const ring = [

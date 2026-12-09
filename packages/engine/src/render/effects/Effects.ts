@@ -178,6 +178,55 @@ export class Effects {
   }
 
   /** Move everything on by `dt` ms and drop what has burnt out. */
+  /** The empty sky touched: a shooting star sets off from there, leaving a little dust behind it. */
+  shootingStar(at: Vec2, sheetHeight: number): void {
+    const way = this.rng.chance(0.5) ? 1 : -1;
+    const slope = this.rng.range(0.3, 0.6);
+    const speed = sheetHeight * this.rng.range(0.001, 0.0013);
+    const vx = way * Math.cos(slope) * speed;
+    const vy = Math.sin(slope) * speed;
+    this.pulses.push({ x: at.x, y: at.y, from: 5, to: sheetHeight * 0.05, age: 0, life: 420, color: WHITE, strength: 0.7 });
+    this.sparks.push({ x: at.x, y: at.y, vx, vy, age: 0, life: 950, size: sheetHeight * 0.0062, color: WHITE, gravity: 0, drag: 0.0012, trail: 240 });
+    for (let i = 0; i < 16; i++) {
+      // Shed along the way: each sets off a little later down the path, and soon falls behind.
+      const along = this.rng.range(0.05, 0.75);
+      this.sparks.push({
+        x: at.x + vx * along * 420,
+        y: at.y + vy * along * 420,
+        vx: vx * this.rng.range(0.05, 0.22) + this.rng.normal(0, 0.02),
+        vy: vy * this.rng.range(0.05, 0.22) + this.rng.normal(0, 0.02),
+        age: -along * 420,
+        life: this.rng.range(500, 1100),
+        size: this.rng.range(2, 3.8),
+        color: this.rng.chance(0.5) ? WHITE : [1, 0.93, 0.74],
+        gravity: 0.00006,
+        drag: 0.003,
+        trail: 22,
+      });
+    }
+  }
+
+  /** The snow on the ground touched: a puff is kicked up and settles again. */
+  puff(at: Vec2): void {
+    for (let i = 0; i < 24; i++) {
+      const angle = -Math.PI * this.rng.range(0.12, 0.88);
+      const speed = this.rng.range(0.08, 0.32);
+      this.sparks.push({
+        x: at.x + this.rng.normal(0, 8),
+        y: at.y + this.rng.normal(0, 3),
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        age: 0,
+        life: this.rng.range(520, 1050),
+        size: this.rng.range(2.4, 5.2),
+        color: [0.96, 0.97, 1],
+        gravity: 0.00062,
+        drag: 0.0024,
+        trail: 16,
+      });
+    }
+  }
+
   step(dt: number): void {
     for (const s of this.sparks) {
       s.age += dt;
@@ -236,10 +285,12 @@ export class Effects {
       if (s.age < 0) continue;
       const t = s.age / s.life;
       const flow = Math.min(1, 1.15 * (1 - t * t));
+      // A tail cannot reach back past where the spark began.
+      const tail = Math.max(8, Math.min(s.trail, s.age));
       out.push({
         layer: 'glow',
         points: [
-          { x: s.x - s.vx * s.trail, y: s.y - s.vy * s.trail, halfWidth: s.size * 0.35, flow: 0, t: 0 },
+          { x: s.x - s.vx * tail, y: s.y - s.vy * tail, halfWidth: s.size * 0.35, flow: 0, t: 0 },
           { x: s.x, y: s.y, halfWidth: s.size, flow, t: 1 },
         ],
         material: { color: s.color, softness: 0.75, roughness: 0, streak: 0 },

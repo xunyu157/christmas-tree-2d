@@ -1,5 +1,5 @@
 /** A sprig of holly: two leaves and three berries. */
-function Holly() {
+export function Holly() {
   const leaf = 'M0,0 C6,-10 14,-8 18,-16 C22,-8 32,-10 36,0 C32,10 22,8 18,16 C14,8 6,10 0,0 Z';
   return (
     <svg className="holly" viewBox="-44 -30 88 52" aria-hidden="true">
@@ -22,7 +22,7 @@ function Holly() {
 }
 
 /** A six-armed snowflake, for the corners. */
-function Flake({ className }: { className: string }) {
+export function Flake({ className }: { className: string }) {
   return (
     <svg className={className} viewBox="-12 -12 24 24" aria-hidden="true">
       <g stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none">

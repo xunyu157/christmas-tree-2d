@@ -246,7 +246,15 @@ export class TreeView {
    */
   touch(x: number, y: number): Hotspot | undefined {
     const spot = this.hitTest(x, y);
-    if (!spot) return undefined;
+    if (!spot) {
+      // Nothing there but the night, or the snow under it: those answer too.
+      const { width, height } = this.sheet;
+      if (x >= 0 && x <= width && y >= 0 && y <= height) {
+        if (y > height * 0.88) this.effects.puff({ x, y });
+        else this.effects.shootingStar({ x, y }, height);
+      }
+      return undefined;
+    }
     if (spot.kind === 'light') this.effects.light(spot.center, spot.radius, spot.color);
     else if (spot.kind === 'star') this.effects.star(spot.center, spot.radius, spot.color);
     else if (spot.kind === 'foliage' && spot.ring) this.effects.foliage(spot.center, spot.ring, { x, y });
