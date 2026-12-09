@@ -251,9 +251,11 @@ export function dress(doc: TreeDocument, scene: Drawn, look: TreeLook, registry:
       if (!own.ground && scene.ground) behind.push(extra('snow-ground', {}));
       // The snowman on one side, the lamp and the deer on the other; which is which goes by the seed.
       const side = doc.seed % 2 === 0 ? 1 : -1;
-      if (scene.deer) behind.push(extra('deer', { side: -side }));
-      if (scene.lamp) behind.push(extra('lamp', { side: -side }));
-      if (scene.snowman) behind.push(extra('snowman', { side }));
+      // On an upright sheet there is no room beside the tree: they stand at its foot, in front of it.
+      const figures = doc.canvas.width < doc.canvas.height * 1.1 ? inFront : behind;
+      if (scene.deer) figures.push(extra('deer', { side: -side }));
+      if (scene.lamp) figures.push(extra('lamp', { side: -side }));
+      if (scene.snowman) figures.push(extra('snowman', { side }));
       const params = { ...layer.params };
       const schema = registry.generator(layer.generator).params;
       if (look.ornaments !== null) params.ornaments = look.ornaments;

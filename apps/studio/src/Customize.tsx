@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FONTS, GREETING_MAX, DEFAULT_GREETING, type FontId, type Own, type SceneChoice, type TreeLook } from './choices';
 
 /** Ready-made colourings for a tree painted on a dark sheet: sheet, tree, star, lights. */
@@ -27,6 +28,8 @@ interface Props {
   onLook: (next: TreeLook) => void;
   /** Put the panel away (shown as a button where the panel covers the tray, on a phone). */
   onClose: () => void;
+  /** Things the toolbar has no room for on a phone; shown at the head of the panel there. */
+  children?: ReactNode;
 }
 
 function Slider(props: { label: string; value: number; max: number; min?: number; step?: number; onChange: (v: number) => void }) {
@@ -59,7 +62,7 @@ function Colour(props: { label: string; value: string | null; fallback: string; 
 }
 
 /** The maker's panel: everything about the tree, the scene and the greeting that can be chosen. */
-export function Customize({ scene, look, own, onScene, onLook, onClose }: Props) {
+export function Customize({ scene, look, own, onScene, onLook, onClose, children }: Props) {
   const greet = scene.greet;
   const setGreet = (patch: Partial<SceneChoice['greet']>): void => onScene({ ...scene, greet: { ...greet, ...patch } });
   const untouched =
@@ -70,6 +73,7 @@ export function Customize({ scene, look, own, onScene, onLook, onClose }: Props)
       <button type="button" className="chip panel-close" onClick={onClose}>
         调好了
       </button>
+      {children && <section className="phone">{children}</section>}
       <section>
         <h2>树</h2>
         {own.dark && (

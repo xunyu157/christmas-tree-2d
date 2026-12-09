@@ -232,9 +232,11 @@ export const moon = defineGenerator({
     const side = rng.chance(0.5) ? 1 : -1;
     // Clear of the tree, which keeps to the middle of the sheet.
     const reach = Math.max(0.2, 0.5 - (H * 0.4) / W - 0.07);
+    // On an upright sheet the tree fills the width: the moon goes up into a corner, above its shoulder.
+    const upright = W < H * 1.1;
     const center: Vec2 = {
-      x: W / 2 + side * W * rng.range(reach * 0.75, reach),
-      y: H * rng.range(0.14, 0.24),
+      x: W / 2 + side * W * (upright ? rng.range(0.33, 0.37) : rng.range(reach * 0.75, reach)),
+      y: H * (upright ? rng.range(0.08, 0.12) : rng.range(0.14, 0.24)),
     };
     return {
       frame: [],

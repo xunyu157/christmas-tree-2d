@@ -69,6 +69,12 @@ const ORNAMENT_COLOURS = ['#fffaf0', '#ffb3d1', '#a8d4ff', '#ffe08a', '#f08fb8',
 /** The share of the drawing time left for the writing. */
 const WRITING = 0.1;
 
+/** The sheet as it is stored and shared: wide. On a phone held upright only its upright middle is painted. */
+const WIDE = 1778;
+const UPRIGHT = 800;
+const PHONE = '(orientation: portrait) and (max-width: 760px)';
+const within = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
+
 /** What is on offer in the tray: a sticker, in a colour. */
 interface TrayItem {
   key: string;
@@ -192,8 +198,24 @@ export function App() {
   const [draft, setDraft] = useState('');
   /** Hidden words brought to light by a touch. */
   const [opened, setOpened] = useState<string | null>(null);
-  /** The part of the sheet in view when those words were opened, so the card comes up where the eye is. */
-  const [window_, setWindow] = useState<Box | null>(null);
+  /** A phone held upright gets an upright sheet: the same tree, with less night to either side. */
+  const [upright, setUpright] = useState(() => window.matchMedia(PHONE).matches);
+  useEffect(() => {
+    const query = window.matchMedia(PHONE);
+    const changed = (): void => setUpright(query.matches);
+    query.addEventListener('change', changed);
+    return () => query.removeEventListener('change', changed);
+  }, []);
+  const sheetWidth = upright ? UPRIGHT : WIDE;
+  /** How far the left edge of the sheet in use lies inside the wide one. Places are kept as on the wide one. */
+  const inset = (WIDE - sheetWidth) / 2;
+  const insetNow = useRef(inset);
+  insetNow.current = inset;
+  /** Across the sheet in use, for a place kept as on the wide one; what would fall off the edge is brought just inside. */
+  const across = useCallback(
+    (x: number): number => (inset === 0 ? x : within(x - inset, 48, sheetWidth - 48)),
+    [inset, sheetWidth],
+  );
   const [full, setFull] = useState(false);
   /** A card that came in a link: still being unpacked, shown, or there is none and this is the maker's own tree. */
   const [card, setCard] = useState<'opening' | 'shown' | 'none'>(() =>
@@ -283,7 +305,8 @@ export function App() {
           pen.shadowColor = 'rgb(214 190 255 / 55%)';
           pen.shadowBlur = size * 0.22;
         }
-        pen.fillText(words, scene.greet.x * shot.width, scene.greet.y * shot.height);
+        const startX = inset === 0 ? scene.greet.x : within((scene.greet.x * WIDE - inset) / sheetWidth, 0.02, 0.95);
+        pen.fillText(words, startX * shot.width, scene.greet.y * shot.height);
       }
       shot.toBlob((blob) => {
         if (!blob) {
@@ -345,7 +368,10 @@ export function App() {
     };
   }, [registry]);
 
-  const base = useMemo(() => createDefaultDocument({ seed, theme }), [seed, theme]);
+  const base = useMemo(() => {
+    const doc = createDefaultDocument({ seed, theme });
+    return { ...doc, canvas: { ...doc.canvas, width: sheetWidth } };
+  }, [seed, theme, sheetWidth]);
   const own = useMemo(() => ownOf(base, registry), [base, registry]);
   // Only what changes the painting: moving the greeting about must not repaint the tree.
   const { snow, bokeh, ground, stars, moon, farTrees, snowman, lamp, deer, paper: sheetColour } = scene;
@@ -357,8 +383,9 @@ export function App() {
   // The tree, with whatever has been hung on it laid over the top.
   const composed = useMemo<TreeDocument>(() => {
     const doc = dress(base, drawn, look, registry);
-    return { ...doc, layers: [...doc.layers, { type: 'objects', items: hung }] };
-  }, [base, drawn, look, hung, registry]);
+    const items = inset === 0 ? hung : hung.map((o) => ({ ...o, x: across(o.x) }));
+    return { ...doc, layers: [...doc.layers, { type: 'objects', items }] };
+  }, [base, drawn, look, hung, registry, inset, across]);
   const picture = useSettled(composed, 70);
 
   /** Show another tree (or the same one in another look), bringing the ornaments along with it. */
@@ -370,8 +397,16 @@ export function App() {
     try {
       const { greet: _greet, ...nextDrawn } = nextScene;
       void _greet;
-      const next = dress(createDefaultDocument({ seed: nextSeed, theme: nextTheme }), nextDrawn, nextLook, registry);
-      setHung((items) => rehang(items, boughs(viewRef.current?.spots ?? []), boughs(findHotspots(next, registry))));
+      const fresh = createDefaultDocument({ seed: nextSeed, theme: nextTheme });
+      const next = dress({ ...fresh, canvas: { ...fresh.canvas, width: sheetWidth } }, nextDrawn, nextLook, registry);
+      // Worked out on the sheet in use, kept as on the wide one.
+      setHung((items) =>
+        rehang(
+          items.map((o) => ({ ...o, x: across(o.x) })),
+          boughs(viewRef.current?.spots ?? []),
+          boughs(findHotspots(next, registry)),
+        ).map((o) => ({ ...o, x: o.x + inset })),
+      );
     } catch {
       // The ornaments simply stay where they are.
     }
@@ -469,10 +504,10 @@ export function App() {
     const timer = window.setInterval(() => {
       const hiding = hung.filter((o) => o.note);
       const one = hiding[Math.floor(Math.random() * hiding.length)];
-      if (one && !document.hidden) viewRef.current?.touch(one.x, one.y);
+      if (one && !document.hidden) viewRef.current?.touch(across(one.x), one.y);
     }, 5200);
     return () => window.clearInterval(timer);
-  }, [viewing, ready, hung]);
+  }, [viewing, ready, hung, across]);
 
   // Where the sheet of paper sits on the stage, so words can be laid over it.
   useEffect(() => {
@@ -496,27 +531,6 @@ export function App() {
     return () => observer.disconnect();
   }, [ready]);
 
-  // On a narrow upright screen the picture stands as tall as it can and slides sideways. It starts
-  // on the tree, and when the sheet changes size (the phone's address bar coming and going) it
-  // stays on whatever part of the picture was being looked at.
-  const sheetWidth = paper?.width ?? 0;
-  const lookingAt = useRef(0.5);
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || sheetWidth === 0) return;
-    stage.scrollLeft = Math.max(0, stage.scrollWidth * lookingAt.current - stage.clientWidth / 2);
-  }, [sheetWidth]);
-  const slid = (): void => {
-    const stage = stageRef.current;
-    if (!stage || stage.scrollWidth <= stage.clientWidth + 1) return;
-    // Where the effect above put it: our own doing, nothing the reader did.
-    const kept = Math.max(0, stage.scrollWidth * lookingAt.current - stage.clientWidth / 2);
-    if (Math.abs(stage.scrollLeft - kept) < 2) return;
-    lookingAt.current = (stage.scrollLeft + stage.clientWidth / 2) / stage.scrollWidth;
-    // The card with the hidden words was set where the eye was; it does not follow the sheet.
-    setOpened(null);
-  };
-
   /** Screen pixels per document unit, for showing a carried ornament at its true size. */
   const scale = paper ? paper.width / picture.canvas.width : 1;
   const finished = signed || progress >= 1;
@@ -529,24 +543,6 @@ export function App() {
     if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
     return view.toDocument(clientX, clientY);
   }, []);
-
-  // Where the sheet slides sideways under a finger (a phone held upright), a finger put down on a
-  // hung ornament means to move the ornament, not the sheet: tell the browser before it decides.
-  const lifting = useRef(false);
-  lifting.current = finished && !viewing;
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!ready || !host) return;
-    const began = (e: TouchEvent): void => {
-      const touch = e.touches[0];
-      const view = viewRef.current;
-      if (!lifting.current || !touch || !view || e.touches.length > 1) return;
-      const at = onSheet(touch.clientX, touch.clientY);
-      if (at && view.hitTest(at.x, at.y)?.object) e.preventDefault();
-    };
-    host.addEventListener('touchstart', began, { passive: false });
-    return () => host.removeEventListener('touchstart', began);
-  }, [ready, onSheet]);
 
   const carry = useCallback((next: Carried | null): void => {
     carrying.current = next;
@@ -568,12 +564,13 @@ export function App() {
       const at = onSheet(e.clientX, e.clientY);
       // Let go off the sheet: a new one goes back to the tray, a lifted one is taken off the tree.
       if (!at) return;
+      const x = at.x + insetNow.current;
       const object: PlacedObject = held.from
-        ? { ...held.from, x: at.x, y: at.y }
+        ? { ...held.from, x, y: at.y }
         : {
             id: `o${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
             sticker: held.sticker,
-            x: at.x,
+            x,
             y: at.y,
             size: held.size,
             ...(held.color ? { color: held.color } : {}),
@@ -648,16 +645,7 @@ export function App() {
     viewRef.current?.touch(at.x, at.y);
     const object = held.object;
     if (viewing) {
-      if (object?.note) {
-        const stage = stageRef.current;
-        // On a narrow screen the sheet is wider than the stage and slides sideways: keep to what shows.
-        setWindow(
-          stage && paper && stage.scrollWidth > stage.clientWidth + 1
-            ? { left: stage.scrollLeft, top: paper.top, width: stage.clientWidth, height: paper.height }
-            : null,
-        );
-        setOpened(object.note);
-      }
+      if (object?.note) setOpened(object.note);
     } else if (object && finished) {
       if (chosen && chosen !== object.id) keepNote(chosen, draft);
       setChosen(object.id);
@@ -675,6 +663,9 @@ export function App() {
   // In hundredths of the sheet's height, so it keeps its size beside the tree on any width of sheet.
   const greetingSize = (greeting ? Math.min(7.7, 120 / Math.max(1, inkLength(greeting))) : 7.7) * greet.size;
 
+  /** Where the greeting starts, across the sheet in use. */
+  const greetX = inset === 0 ? greet.x : within((greet.x * WIDE - inset) / sheetWidth, 0.02, 0.95);
+
   /** Drag the greeting to where it should be written. */
   const moveGreeting = (e: ReactPointerEvent<HTMLParagraphElement>): void => {
     const sheet = paperRef.current?.getBoundingClientRect();
@@ -684,7 +675,8 @@ export function App() {
     const dx = e.clientX - words.left;
     const dy = e.clientY - words.bottom;
     const move = (m: PointerEvent): void => {
-      const x = Math.min(0.95, Math.max(0, (m.clientX - dx - sheet.left) / sheet.width));
+      const seen = Math.min(0.95, Math.max(0, (m.clientX - dx - sheet.left) / sheet.width));
+      const x = (seen * sheetWidth + inset) / WIDE;
       const y = Math.min(1, Math.max(0.05, (m.clientY - dy - sheet.top) / sheet.height));
       setScene((now) => ({ ...now, greet: { ...now.greet, x, y } }));
     };
@@ -711,7 +703,7 @@ export function App() {
     <main className={panel && !viewing && !received ? 'app adjusting' : 'app'}>
       {received ? (
         <header className="toolbar">
-          <span className="label">有人送了你一棵圣诞树</span>
+          <span className="label lead">有人送了你一棵圣诞树</span>
           <div className="group">
             <button
               type="button"
@@ -724,7 +716,7 @@ export function App() {
             >
               再画一遍
             </button>
-            <button type="button" className="chip" onClick={toggleFull}>
+            <button type="button" className="chip desk" onClick={toggleFull}>
               全屏
             </button>
             <button type="button" className="chip" disabled={!finished} onClick={saveImage}>
@@ -737,7 +729,7 @@ export function App() {
         </header>
       ) : (
       <header className="toolbar">
-        <div className="group" role="group" aria-label="画风">
+        <div className="group desk" role="group" aria-label="画风">
           <span className="label">画风</span>
           {themes.map((t) => (
             <button
@@ -766,7 +758,7 @@ export function App() {
           >
             重播
           </button>
-          <label className="toggle">
+          <label className="toggle desk">
             <input type="checkbox" checked={boil} onChange={(e) => setBoil(e.target.checked)} />
             抖动
           </label>
@@ -789,16 +781,24 @@ export function App() {
             setViewing(!viewing);
           }}
         >
-          {viewing ? '回去继续做' : '看看对方收到的样子'}
+          {viewing ? (
+            '回去继续做'
+          ) : (
+            <>
+              <span className="long">看看对方收到的样子</span>
+              <span className="short">预览</span>
+            </>
+          )}
         </button>
-        <button type="button" className="chip" onClick={toggleFull}>
+        <button type="button" className="chip desk" onClick={toggleFull}>
           全屏
         </button>
         <button type="button" className="chip" disabled={!finished} onClick={saveImage}>
           保存图片
         </button>
         <button type="button" className="chip send" disabled={!finished} onClick={() => void share()}>
-          复制分享链接
+          <span className="long">复制分享链接</span>
+          <span className="short">分享链接</span>
         </button>
 
         <span className="seed" title="同一个种子总是画出同一棵树">
@@ -822,7 +822,7 @@ export function App() {
       </div>
 
       <div className="work">
-      <section className={viewing ? 'stage viewing' : 'stage'} ref={stageRef} onScroll={slid}>
+      <section className={viewing ? 'stage viewing' : 'stage'} ref={stageRef}>
         <div
           ref={hostRef}
           className="sheet"
@@ -833,7 +833,7 @@ export function App() {
             press.current = null;
           }}
           onPointerCancel={() => {
-            // The browser took the gesture for itself (sliding the sheet sideways): not a touch.
+            // The browser took the gesture for itself: not a touch.
             press.current = null;
           }}
         />
@@ -842,7 +842,7 @@ export function App() {
             <p
               className={viewing ? 'greeting' : 'greeting movable'}
               style={{
-                left: `${greet.x * 100}cqw`,
+                left: `${greetX * 100}cqw`,
                 top: `${greet.y * 100}cqh`,
                 fontSize: `${greetingSize}cqh`,
                 fontFamily: FONTS[greet.font].family,
@@ -857,7 +857,7 @@ export function App() {
           </div>
         )}
         {opened && paper && (
-          <div className="paper" style={window_ ?? paper}>
+          <div className="paper" style={paper}>
             <div className="veil" />
             <NoteCard text={opened} />
           </div>
@@ -867,17 +867,37 @@ export function App() {
             退出全屏
           </button>
         )}
+        {!ready && !error && <p className="waiting-note">正在铺开画纸…</p>}
         {error && <p className="error">出错了：{error}</p>}
       </section>
       {panel && !viewing && !received && (
-        <Customize scene={scene} look={look} own={own} onScene={setScene} onLook={setLook} onClose={() => setPanel(false)} />
+        <Customize scene={scene} look={look} own={own} onScene={setScene} onLook={setLook} onClose={() => setPanel(false)}>
+          <h2>画风</h2>
+          <div className="swatches" role="group" aria-label="画风">
+            {themes.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={t.id === theme ? 'chip small active' : 'chip small'}
+                aria-pressed={t.id === theme}
+                onClick={() => retree(seed, t.id)}
+              >
+                {t.label.zh}
+              </button>
+            ))}
+          </div>
+          <label className="row check">
+            <input type="checkbox" checked={boil} onChange={(e) => setBoil(e.target.checked)} />
+            线条轻轻抖动
+          </label>
+        </Customize>
       )}
       </div>
 
       {viewing ? (
         <footer className="tray">
           <p className="hint">
-            点一点树、灯、星星和装饰 · 有的装饰里藏着话<span className="swipe"> · 左右滑动看整幅画</span>
+            点一点树、灯、星星和装饰 · 有的装饰里藏着话
           </p>
         </footer>
       ) : chosenObject ? (
@@ -976,7 +996,7 @@ export function App() {
           {finished ? (
             <>
               把装饰拖到树上 · 点挂好的装饰可以改<span className="long">大小、旋转、颜色、藏一句话</span>
-              <span className="swipe">它 · 左右滑动看整幅画</span>
+              <span className="short">它、藏一句话</span>
             </>
           ) : (
             '画完就可以挂装饰了'

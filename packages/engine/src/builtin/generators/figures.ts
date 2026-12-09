@@ -1,7 +1,7 @@
 import { circlePoints } from '../../core/math/polygon';
 import type { Vec2 } from '../../core/math/vec';
 import type { ParamSchema } from '../../core/plugin/params';
-import { defineGenerator, type FillRegion, type TreeBlueprint } from '../../core/plugin/types';
+import { defineGenerator, type FillRegion } from '../../core/plugin/types';
 
 /*
  * Things that stand in the snow to one side of the tree: a snowman, a street
@@ -28,16 +28,21 @@ const standing = {
   },
 } satisfies ParamSchema;
 
-const NOTHING: TreeBlueprint = { frame: [], details: [], fills: [] };
-
-/** Where a figure stands: `out` runs from 0, beside the tree, to 1, at the edge of the sheet. */
-function footing(canvas: { width: number; height: number }, side: number, out: number): Vec2 | undefined {
+/**
+ * Where a figure stands, and how big. `out` runs from 0, beside the tree, to 1,
+ * at the edge of the sheet. On a sheet too narrow to leave room beside the tree
+ * (an upright one) the figures are smaller and stand at its foot, in the corners.
+ */
+function footing(canvas: { width: number; height: number }, side: number, out: number): { at: Vec2; scale: number } {
   const { width: W, height: H } = canvas;
+  const way = side < 0 ? -1 : 1;
   // The tree takes the middle of the sheet.
   const clear = Math.min(W * 0.46, H * 0.36);
   const room = W / 2 - clear;
-  if (room < H * 0.2) return undefined;
-  return { x: W / 2 + (side < 0 ? -1 : 1) * (clear + room * out), y: H * 0.925 };
+  if (room < H * 0.2) {
+    return { at: { x: W / 2 + way * (W / 2 - H * (0.06 + 0.19 * out)), y: H * 0.905 }, scale: 0.62 };
+  }
+  return { at: { x: W / 2 + way * (clear + room * out), y: H * 0.925 }, scale: 1 };
 }
 
 /** A little trodden snow for a figure to stand on. */
@@ -67,9 +72,8 @@ export const snowman = defineGenerator({
   params: standing,
 
   generate({ params: p, rng, canvas }) {
-    const foot = footing(canvas, p.side, rng.range(0.16, 0.24));
-    if (!foot) return NOTHING;
-    const u = (p.size * canvas.height) / 1000;
+    const { at: foot, scale } = footing(canvas, p.side, rng.range(0.16, 0.24));
+    const u = (p.size * scale * canvas.height) / 1000;
     // It looks towards the tree.
     const f = p.side < 0 ? 1 : -1;
     const lean = rng.normal(0, 2.5) * u;
@@ -124,9 +128,8 @@ export const lamp = defineGenerator({
   params: standing,
 
   generate({ params: p, rng, canvas }) {
-    const foot = footing(canvas, p.side, rng.range(0.26, 0.34));
-    if (!foot) return NOTHING;
-    const u = (p.size * canvas.height) / 1000;
+    const { at: foot, scale } = footing(canvas, p.side, rng.range(0.26, 0.34));
+    const u = (p.size * scale * canvas.height) / 1000;
     const at = (dx: number, up: number): Vec2 => ({ x: foot.x + dx * u, y: foot.y - up * u });
     const iron = '#55536b';
     const shape = (points: Vec2[], color: string): FillRegion => ({ rings: [points], color, part: 'charm' });
@@ -172,9 +175,8 @@ export const deer = defineGenerator({
   params: standing,
 
   generate({ params: p, rng, canvas }) {
-    const foot = footing(canvas, p.side, rng.range(0.66, 0.78));
-    if (!foot) return NOTHING;
-    const u = (p.size * canvas.height * 1.55) / 1000;
+    const { at: foot, scale } = footing(canvas, p.side, rng.range(0.66, 0.78));
+    const u = (p.size * scale * canvas.height * 1.55) / 1000;
     const f = p.side < 0 ? 1 : -1;
     const place = (points: readonly (readonly [number, number])[]): Vec2[] =>
       points.map(([x, y]) => ({ x: foot.x + f * (x - 45) * u, y: foot.y + (y - 100) * u }));

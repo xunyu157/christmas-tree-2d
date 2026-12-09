@@ -464,9 +464,21 @@ describe('figures in the snow', () => {
     }
   });
 
-  it('leave a narrow sheet alone, where there is no room beside the tree', () => {
+  it('stand smaller, in the corners, on an upright sheet with no room beside the tree', () => {
+    const sheet = { width: 800, height: 1000 };
     for (const id of ['snowman', 'lamp', 'deer']) {
-      expect(make(id, 1, 5, { width: 800, height: 1000 }).fills).toEqual([]);
+      for (const side of [-1, 1]) {
+        const wide = boundsOf(make(id, side).fills.flatMap((fill) => fill.rings[0]!));
+        const fills = make(id, side, 5, sheet).fills;
+        const box = boundsOf(fills.flatMap((fill) => fill.rings[0]!));
+        expect(fills.length).toBeGreaterThan(3);
+        expect(box.minX).toBeGreaterThan(0);
+        expect(box.maxX).toBeLessThan(sheet.width);
+        expect(box.maxY).toBeLessThan(sheet.height);
+        expect(box.maxY - box.minY).toBeLessThan((wide.maxY - wide.minY) * 0.75);
+        // Out of the middle, where the trunk is.
+        expect(side < 0 ? box.maxX < 400 - 60 : box.minX > 400 + 60).toBe(true);
+      }
     }
   });
 

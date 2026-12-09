@@ -662,9 +662,21 @@ input[type='color'] {
   }
 }
 
-.swipe,
-.panel-close {
+.short,
+.panel-close,
+.panel section.phone {
   display: none;
+}
+
+/* Before the sheet is ready there is nothing to look at: say so. */
+.waiting-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
 }
 
 /* The phone's own bars come and go: fill what is actually there. */
@@ -675,62 +687,69 @@ input[type='color'] {
 }
 
 /*
- * A phone held upright. A wide picture shrunk to the width of the screen is
- * a postage stamp, so it stands as tall as the screen allows instead and
- * slides sideways, starting on the tree in the middle. Everything round it
- * is pared down to leave it the room: the toolbar is one row that slides,
- * the ornaments one row, and the panel of adjustments takes the tray's place.
+ * A phone held upright. The sheet itself is upright there (the app paints the
+ * middle of the wide one), so the whole picture shows at once. Round it, every
+ * button the maker needs is in plain view: two rows of three across the top,
+ * the ornaments in one row below, and the panel of adjustments, when it is
+ * open, in the tray's place.
  */
 @media (orientation: portrait) and (max-width: 760px) {
-  .toolbar {
-    flex-wrap: nowrap;
-    gap: 8px;
-    padding: 8px 10px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    white-space: nowrap;
-  }
-
-  .toolbar > *,
-  .toolbar .chip {
-    flex: none;
-  }
-
-  .toolbar .label,
+  .desk,
+  .long,
   .seed {
+    display: none !important;
+  }
+
+  .short {
+    display: inline;
+  }
+
+  .toolbar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .toolbar .group {
+    display: contents;
+  }
+
+  .toolbar .label {
     display: none;
   }
 
-  .chip {
-    padding: 7px 12px;
+  .toolbar .label.lead {
+    display: block;
+    grid-column: 1 / -1;
+    font-size: 14px;
+    text-align: center;
+  }
+
+  .toolbar .chip {
+    min-width: 0;
+    padding: 10px 4px;
+    font-size: 15px;
+    text-align: center;
+    white-space: nowrap;
   }
 
   .chip.make {
     margin-left: 0;
   }
 
+  .notice {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+
   .stage:not(:fullscreen) {
     padding: 0;
-    overflow: auto hidden;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
   }
 
-  .stage:not(:fullscreen) .sheet {
-    justify-content: flex-start;
-    width: max-content;
-    touch-action: pan-x;
-  }
-
-  /* The engine sets the canvas to fit its box; here it is the box that fits the canvas. */
   .stage:not(:fullscreen) .sheet canvas {
-    width: auto;
-    /* As tall as there is room for, but not so tall that the tree is wider than the screen. */
-    height: min(100%, 150vw);
-    max-width: none !important;
     border-radius: 0;
     box-shadow: none;
-    touch-action: pan-x !important;
   }
 
   .tray {
@@ -759,14 +778,6 @@ input[type='color'] {
     font-size: 12px;
   }
 
-  .hint .long {
-    display: none;
-  }
-
-  .swipe {
-    display: inline;
-  }
-
   .tray.editing {
     max-height: 44dvh;
     overflow-y: auto;
@@ -789,6 +800,10 @@ input[type='color'] {
     border-left: 0;
     border-top: 1px solid var(--line);
     font-size: 14px;
+  }
+
+  .panel section.phone {
+    display: flex;
   }
 
   .panel-close {
