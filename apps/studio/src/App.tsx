@@ -75,6 +75,38 @@ const ORNAMENT_COLOURS = ['#fffaf0', '#ffb3d1', '#a8d4ff', '#ffe08a', '#f08fb8',
  */
 const drawing = import('@christmastree-2d/engine/view');
 
+/**
+ * Whether a link with `download` on it will not save anything here: chat apps'
+ * built-in browsers ignore it, and on a phone a file in "downloads" is not a
+ * picture in the album anyway. There the picture is shown to be pressed and held.
+ */
+function mustHoldToSave(): boolean {
+  return /MicroMessenger|QQ|Weibo|AlipayClient|DingTalk/i.test(navigator.userAgent) || window.matchMedia('(pointer: coarse)').matches;
+}
+
+/** Put text on the clipboard, by the old way where the new one is missing or refused. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const box = document.createElement('textarea');
+    box.value = text;
+    box.setAttribute('readonly', '');
+    box.style.cssText = 'position:fixed;left:0;top:0;opacity:0';
+    document.body.appendChild(box);
+    box.select();
+    box.setSelectionRange(0, text.length);
+    try {
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      box.remove();
+    }
+  }
+}
+
 const WRITING = 0.1;
 
 /** The sheet as it is stored and shared: wide. On a phone held upright only its upright middle is painted. */
@@ -236,6 +268,8 @@ export function App() {
   const [sealed, setSealed] = useState(false);
   /** What came of asking for a link to share. */
   const [shared, setShared] = useState<{ text: string; link?: string } | null>(null);
+  /** The picture as an image, held up to be pressed and saved, where it cannot simply be downloaded. */
+  const [keepsake, setKeepsake] = useState<string | null>(null);
 
   // Open the card in the address, if there is one. Whatever it holds is checked like anything from outside.
   useEffect(() => {
@@ -289,12 +323,8 @@ export function App() {
         setShared({ text: '装饰和藏的话太多，链接太长了，有的聊天软件会截断。可以少挂几件再试。', link });
         return;
       }
-      try {
-        await navigator.clipboard.writeText(link);
-        setShared({ text: '链接已复制，发给对方就能看到这棵树。' });
-      } catch {
-        setShared({ text: '没能自动复制，请手动复制这个链接：', link });
-      }
+      if (await copyText(link)) setShared({ text: '链接已复制，发给对方就能看到这棵树。' });
+      else setShared({ text: '没能自动复制，请长按下面的链接，全选后复制：', link });
     } catch {
       setShared({ text: '这个浏览器做不了分享链接。' });
     }
@@ -320,6 +350,11 @@ export function App() {
         }
         const startX = inset === 0 ? scene.greet.x : within((scene.greet.x * WIDE - inset) / sheetWidth, 0.02, 0.95);
         pen.fillText(words, startX * shot.width, scene.greet.y * shot.height);
+      }
+      if (mustHoldToSave()) {
+        // A data address and not a blob: chat apps' browsers will only save those.
+        setKeepsake(shot.toDataURL('image/jpeg', 0.92));
+        return;
       }
       shot.toBlob((blob) => {
         if (!blob) {
@@ -854,6 +889,16 @@ export function App() {
       </div>
 
       <div className="work">
+      {keepsake && (
+        <div className="keepsake" role="dialog" aria-label="保存图片" onClick={() => setKeepsake(null)}>
+          <p className="keepsake-how">长按图片，选"保存图片"</p>
+          <img src={keepsake} alt="画好的圣诞树" onClick={(e) => e.stopPropagation()} />
+          <button type="button" className="chip">
+            好了
+          </button>
+        </div>
+      )}
+
       <section className={viewing ? 'stage viewing' : 'stage'} ref={stageRef}>
         <div
           ref={hostRef}

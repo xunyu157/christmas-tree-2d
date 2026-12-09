@@ -185,9 +185,11 @@ export class Effects {
     const speed = sheetHeight * this.rng.range(0.001, 0.0013);
     const vx = way * Math.cos(slope) * speed;
     const vy = Math.sin(slope) * speed;
-    this.pulses.push({ x: at.x, y: at.y, from: 5, to: sheetHeight * 0.05, age: 0, life: 420, color: WHITE, strength: 0.7 });
-    this.sparks.push({ x: at.x, y: at.y, vx, vy, age: 0, life: 950, size: sheetHeight * 0.0062, color: WHITE, gravity: 0, drag: 0.0012, trail: 240 });
-    for (let i = 0; i < 16; i++) {
+    this.pulses.push({ x: at.x, y: at.y, from: 8, to: sheetHeight * 0.07, age: 0, life: 520, color: WHITE, strength: 0.9 });
+    // The head, and a wider, softer one riding with it so that it reads from across the room.
+    this.sparks.push({ x: at.x, y: at.y, vx, vy, age: 0, life: 1100, size: sheetHeight * 0.011, color: WHITE, gravity: 0, drag: 0.0011, trail: 330 });
+    this.sparks.push({ x: at.x, y: at.y, vx, vy, age: 0, life: 1100, size: sheetHeight * 0.02, color: [1, 0.95, 0.8], gravity: 0, drag: 0.0011, trail: 200 });
+    for (let i = 0; i < 28; i++) {
       // Shed along the way: each sets off a little later down the path, and soon falls behind.
       const along = this.rng.range(0.05, 0.75);
       this.sparks.push({
@@ -196,8 +198,8 @@ export class Effects {
         vx: vx * this.rng.range(0.05, 0.22) + this.rng.normal(0, 0.02),
         vy: vy * this.rng.range(0.05, 0.22) + this.rng.normal(0, 0.02),
         age: -along * 420,
-        life: this.rng.range(500, 1100),
-        size: this.rng.range(2, 3.8),
+        life: this.rng.range(700, 1500),
+        size: this.rng.range(3, 6.5),
         color: this.rng.chance(0.5) ? WHITE : [1, 0.93, 0.74],
         gravity: 0.00006,
         drag: 0.003,
@@ -208,17 +210,18 @@ export class Effects {
 
   /** The snow on the ground touched: a puff is kicked up and settles again. */
   puff(at: Vec2): void {
-    for (let i = 0; i < 24; i++) {
+    this.pulses.push({ x: at.x, y: at.y, from: 8, to: 42, age: 0, life: 380, color: [0.96, 0.97, 1], strength: 0.3 });
+    for (let i = 0; i < 40; i++) {
       const angle = -Math.PI * this.rng.range(0.12, 0.88);
-      const speed = this.rng.range(0.08, 0.32);
+      const speed = this.rng.range(0.16, 0.62);
       this.sparks.push({
-        x: at.x + this.rng.normal(0, 8),
-        y: at.y + this.rng.normal(0, 3),
+        x: at.x + this.rng.normal(0, 14),
+        y: at.y + this.rng.normal(0, 4),
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         age: 0,
-        life: this.rng.range(520, 1050),
-        size: this.rng.range(2.4, 5.2),
+        life: this.rng.range(650, 1300),
+        size: this.rng.range(2.4, 5.6),
         color: [0.96, 0.97, 1],
         gravity: 0.00062,
         drag: 0.0024,
