@@ -85,6 +85,16 @@ function mustHoldToSave(): boolean {
   return /MicroMessenger|QQ|Weibo|AlipayClient|DingTalk/i.test(navigator.userAgent) || window.matchMedia('(pointer: coarse)').matches;
 }
 
+/** Kinds of film to ask the browser for, the most widely playable first. */
+const FILM_KINDS = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+
+/** Whether this browser can record the drawing and hand the film over as a file. */
+const canFilm =
+  typeof MediaRecorder !== 'undefined' &&
+  'captureStream' in HTMLCanvasElement.prototype &&
+  FILM_KINDS.some((k) => MediaRecorder.isTypeSupported(k)) &&
+  !mustHoldToSave();
+
 /** Put text on the clipboard, by the old way where the new one is missing or refused. */
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -142,6 +152,7 @@ const TRAY: readonly TrayItem[] = [
 
 /** A finger has to travel this far (px) before a press counts as a drag. */
 const DRAG_SLOP = 7;
+
 const STORAGE_KEY = 'christmastree-2d:hung:v2';
 /** Ornaments hung when the sheet was upright (800 wide): they sit this much further right on the wide one. */
 const OLD_STORAGE_KEY = 'christmastree-2d:hung:v1';
@@ -257,7 +268,10 @@ export function App() {
     const before = steps[steps.length - 1];
     if (!before) return;
     lastChange.current = { kind: '', at: 0 };
-    setChosen(null);
+    // An ornament being edited stays in hand if it was there a step ago.
+    const kept = before.find((o) => o.id === chosenNow.current);
+    if (kept) setDraft(kept.note ?? '');
+    else setChosen(null);
     setHung(before);
     setPast(steps.slice(0, -1));
   }, []);
@@ -273,8 +287,12 @@ export function App() {
   /** The hung ornament whose hidden words are being written. */
   const [chosen, setChosen] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const chosenNow = useRef(chosen);
+  chosenNow.current = chosen;
   /** Hidden words brought to light by a touch. */
   const [opened, setOpened] = useState<string | null>(null);
+  /** The ornaments whose hidden words the one looking has already found, so they know how many are left. */
+  const [found, setFound] = useState<readonly string[]>([]);
   /** A phone held upright gets an upright sheet: the same tree, with less night to either side. */
   const [upright, setUpright] = useState(() => window.matchMedia(PHONE).matches);
   useEffect(() => {
@@ -383,6 +401,102 @@ export function App() {
     }
   };
 
+  /** Write the greeting on a copy of the picture, as it is written on the sheet. */
+  const writeGreeting = (pen: CanvasRenderingContext2D, width: number, height: number, strength = 1): void => {
+    const words = scene.greet.on ? scene.greet.text.trim() || DEFAULT_GREETING : '';
+    if (!words || strength <= 0) return;
+    const size = ((Math.min(7.7, 120 / Math.max(1, inkLength(words))) * scene.greet.size) / 100) * height;
+    const onDark = luminance(picture.theme.palette.paper) < 0.4;
+    pen.save();
+    pen.globalAlpha = Math.min(1, strength);
+    pen.font = `${size}px ${FONTS[scene.greet.font].family}`;
+    pen.textBaseline = 'bottom';
+    pen.fillStyle = scene.greet.color ?? (onDark ? '#fbf7ff' : '#2a2826');
+    if (onDark) {
+      pen.shadowColor = 'rgb(214 190 255 / 55%)';
+      pen.shadowBlur = size * 0.22;
+    }
+    const startX = inset === 0 ? scene.greet.x : within((scene.greet.x * WIDE - inset) / sheetWidth, 0.02, 0.95);
+    pen.fillText(words, startX * width, scene.greet.y * height);
+    pen.restore();
+  };
+
+  /*
+   * Save the drawing being made, first stroke to last, as a short film. The
+   * browser does the recording, and not every browser can: where it cannot
+   * (or cannot hand over a file, as inside a chat app) the button is not shown.
+   */
+  const [filming, setFilming] = useState(false);
+  const saveFilm = (): void => {
+    const view = viewRef.current;
+    if (!view || filming) return;
+    const kind = FILM_KINDS.find((k) => MediaRecorder.isTypeSupported(k));
+    const film = document.createElement('canvas');
+    // Small enough for any encoder, and even both ways, which some insist on.
+    const scale = Math.min(1, 1280 / Math.max(view.canvas.width, view.canvas.height));
+    film.width = Math.round((view.canvas.width * scale) / 2) * 2;
+    film.height = Math.round((view.canvas.height * scale) / 2) * 2;
+    const pen = film.getContext('2d');
+    if (!kind || !pen) {
+      setShared({ text: '这个浏览器录不了视频。' });
+      return;
+    }
+    try {
+      const stream = film.captureStream(30);
+      const recorder = new MediaRecorder(stream, { mimeType: kind, videoBitsPerSecond: 4_000_000 });
+      const parts: Blob[] = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) parts.push(e.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        setFilming(false);
+        const type = kind.split(';')[0] ?? 'video/webm';
+        const blob = new Blob(parts, { type });
+        if (blob.size === 0) {
+          setShared({ text: '没能录成视频。' });
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = type === 'video/mp4' ? 'christmas-tree.mp4' : 'christmas-tree.webm';
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        setShared({ text: '视频存好了。' });
+      };
+      setFilming(true);
+      setSigned(false);
+      setOpened(null);
+      setShared({ text: '正在录视频：等树画完就存好，这期间别切走页面。' });
+      view.replay();
+      let doneAt = 0;
+      const frame = (now: number): void => {
+        if (recorder.state !== 'recording') return;
+        if (viewRef.current !== view) {
+          recorder.stop();
+          return;
+        }
+        view.drawOnto(pen, film.width, film.height);
+        if (view.progress >= 1) {
+          doneAt ||= now;
+          // The greeting comes up once the tree is done, then the picture is held a moment.
+          writeGreeting(pen, film.width, film.height, (now - doneAt) / 700);
+          if (now - doneAt > 2400) {
+            recorder.stop();
+            return;
+          }
+        }
+        requestAnimationFrame(frame);
+      };
+      recorder.start();
+      requestAnimationFrame(frame);
+    } catch {
+      setFilming(false);
+      setShared({ text: '没能录成视频。' });
+    }
+  };
+
   /** Save the picture, greeting and all, as an image. */
   const saveImage = (): void => {
     const view = viewRef.current;
@@ -390,20 +504,7 @@ export function App() {
     try {
       const shot = view.snapshot();
       const pen = shot.getContext('2d');
-      const words = scene.greet.on ? scene.greet.text.trim() || DEFAULT_GREETING : '';
-      if (pen && words) {
-        const size = ((Math.min(7.7, 120 / Math.max(1, inkLength(words))) * scene.greet.size) / 100) * shot.height;
-        const onDark = luminance(picture.theme.palette.paper) < 0.4;
-        pen.font = `${size}px ${FONTS[scene.greet.font].family}`;
-        pen.textBaseline = 'bottom';
-        pen.fillStyle = scene.greet.color ?? (onDark ? '#fbf7ff' : '#2a2826');
-        if (onDark) {
-          pen.shadowColor = 'rgb(214 190 255 / 55%)';
-          pen.shadowBlur = size * 0.22;
-        }
-        const startX = inset === 0 ? scene.greet.x : within((scene.greet.x * WIDE - inset) / sheetWidth, 0.02, 0.95);
-        pen.fillText(words, startX * shot.width, scene.greet.y * shot.height);
-      }
+      if (pen) writeGreeting(pen, shot.width, shot.height);
       if (mustHoldToSave()) {
         // A data address and not a blob: chat apps' browsers will only save those.
         setKeepsake(shot.toDataURL('image/jpeg', 0.92));
@@ -619,6 +720,12 @@ export function App() {
 
   // An ornament that has gone takes its editor and its opened note with it.
   const chosenObject = chosen ? hung.find((o) => o.id === chosen) : undefined;
+  const hiddenCount = hung.filter((o) => o.note).length;
+  const foundCount = hung.filter((o) => o.note && found.includes(o.id)).length;
+  /** Whether the last change was to the ornament being edited: only then is taking it back offered beside it. */
+  const chosenBefore = chosen ? past[past.length - 1]?.find((o) => o.id === chosen) : undefined;
+  const canUndoChosen =
+    chosenObject !== undefined && chosenBefore !== undefined && JSON.stringify(chosenBefore) !== JSON.stringify(chosenObject);
   useEffect(() => {
     if (chosen && !chosenObject && !carrying.current) setChosen(null);
   }, [chosen, chosenObject]);
@@ -766,7 +873,39 @@ export function App() {
     });
   };
 
+  /*
+   * Two fingers on the sheet while an ornament is being edited: spreading them
+   * makes it larger, turning them turns it. The fingers need not be on the
+   * ornament, which is far smaller than two fingertips.
+   */
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ id: string; apart: number; turned: number; size: number; rotation: number } | null>(null);
+  const between = (): { apart: number; turned: number } => {
+    const [a, b] = [...fingers.current.values()];
+    if (!a || !b) return { apart: 1, turned: 0 };
+    return { apart: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), turned: Math.atan2(b.y - a.y, b.x - a.x) };
+  };
+  const liftFinger = (e: ReactPointerEvent): void => {
+    fingers.current.delete(e.pointerId);
+    if (fingers.current.size < 2) pinch.current = null;
+  };
+
   const pressSheet = (e: ReactPointerEvent): void => {
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.current.size >= 2) {
+      // Two fingers are never a touch or the start of a drag.
+      press.current = null;
+      if (fingers.current.size === 2 && chosenObject && finished && !viewing && !carrying.current) {
+        remember('');
+        pinch.current = {
+          id: chosenObject.id,
+          ...between(),
+          size: chosenObject.size,
+          rotation: chosenObject.rotation ?? 0,
+        };
+      }
+      return;
+    }
     const view = viewRef.current;
     const at = onSheet(e.clientX, e.clientY);
     if (!view || !at) return;
@@ -777,6 +916,20 @@ export function App() {
   };
 
   const moveOverSheet = (e: ReactPointerEvent): void => {
+    if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const began = pinch.current;
+    if (began && fingers.current.size === 2) {
+      const turning = hung.find((o) => o.id === began.id);
+      if (!turning) return;
+      const now = between();
+      const usual = registry.sticker(turning.sticker).size;
+      const size = within((began.size * now.apart) / began.apart, usual * 0.5, usual * 2.5);
+      // Kept between half a turn either way, as the slider has it.
+      const turn = began.rotation + now.turned - began.turned;
+      const rotation = Math.atan2(Math.sin(turn), Math.cos(turn));
+      setHung((items) => items.map((o) => (o.id === began.id ? { ...o, size, rotation } : o)));
+      return;
+    }
     const held = press.current;
     if (!held?.object || carrying.current || !finished || viewing) return;
     if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < DRAG_SLOP) return;
@@ -796,6 +949,7 @@ export function App() {
   };
 
   const releaseSheet = (e: ReactPointerEvent): void => {
+    liftFinger(e);
     const held = press.current;
     press.current = null;
     if (!held || carrying.current) return;
@@ -810,7 +964,10 @@ export function App() {
     }
     const object = held.object;
     if (viewing) {
-      if (object?.note) setOpened(object.note);
+      if (object?.note) {
+        setOpened(object.note);
+        setFound((ids) => (ids.includes(object.id) ? ids : [...ids, object.id]));
+      }
     } else if (object && finished) {
       if (chosen && chosen !== object.id) keepNote(chosen, draft);
       setChosen(object.id);
@@ -889,6 +1046,11 @@ export function App() {
             <button type="button" className="chip" disabled={!finished} onClick={saveImage}>
               保存图片
             </button>
+            {canFilm && (
+              <button type="button" className="chip desk" disabled={!finished || filming} onClick={saveFilm}>
+                {filming ? '录制中…' : '保存视频'}
+              </button>
+            )}
           </div>
           <a className="chip make" href={window.location.pathname}>
             我也做一棵
@@ -947,6 +1109,7 @@ export function App() {
             setOpened(null);
             // Trying it out starts where the other person will: at the front of the card.
             setSealed(!viewing);
+            setFound([]);
             setViewing(!viewing);
           }}
         >
@@ -965,6 +1128,11 @@ export function App() {
         <button type="button" className="chip" disabled={!finished} onClick={saveImage}>
           保存图片
         </button>
+        {canFilm && (
+          <button type="button" className="chip desk" disabled={!finished || filming} onClick={saveFilm}>
+            {filming ? '录制中…' : '保存视频'}
+          </button>
+        )}
         <button type="button" className="chip send" disabled={!finished} onClick={() => void share()}>
           <span className="long">复制分享链接</span>
           <span className="short">分享链接</span>
@@ -1030,11 +1198,13 @@ export function App() {
           onPointerDown={pressSheet}
           onPointerMove={moveOverSheet}
           onPointerUp={releaseSheet}
-          onPointerLeave={() => {
+          onPointerLeave={(e) => {
+            liftFinger(e);
             press.current = null;
           }}
-          onPointerCancel={() => {
+          onPointerCancel={(e) => {
             // The browser took the gesture for itself: not a touch.
+            liftFinger(e);
             press.current = null;
           }}
         />
@@ -1098,8 +1268,12 @@ export function App() {
 
       {viewing ? (
         <footer className="tray">
-          <p className="hint">
-            点一点树、灯、星星和装饰 · 有的装饰里藏着话
+          <p className={hiddenCount > 0 && foundCount === hiddenCount ? 'hint all-found' : 'hint'} aria-live="polite">
+            {hiddenCount === 0
+              ? '点一点树、灯、星星和装饰 · 有的装饰里藏着话'
+              : foundCount === hiddenCount
+                ? `藏着的 ${hiddenCount} 句话都找到了`
+                : `这棵树里藏着 ${hiddenCount} 句话，已找到 ${foundCount} 句 · 点一点装饰找找看`}
           </p>
         </footer>
       ) : chosenObject ? (
@@ -1156,6 +1330,10 @@ export function App() {
               setChosen(null);
             }}
           />
+          <p className="tip touch">两根手指在画面上张合、转动，也能改它的大小和方向。</p>
+          <button type="button" className="chip" disabled={!canUndoChosen} title="撤销对这件装饰的上一步改动" onClick={undo}>
+            撤销
+          </button>
           <button
             type="button"
             className="chip"

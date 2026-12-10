@@ -386,6 +386,13 @@ export class TreeView {
     return copy;
   }
 
+  /** Draw the picture as it stands this moment onto another canvas, at any size: for filming the drawing. */
+  drawOnto(pen: CanvasRenderingContext2D, width: number, height: number): void {
+    // Drawn and copied in one go, as for a snapshot.
+    this.present();
+    pen.drawImage(this.canvas, 0, 0, width, height);
+  }
+
   private present(): void {
     this.renderer.render({ container: this.compositor.root });
     this.dirty = false;

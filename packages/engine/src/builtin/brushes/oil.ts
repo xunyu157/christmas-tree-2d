@@ -80,6 +80,7 @@ const SHADE = 'oil:shade'; // solid, soft paint for a shadow: no gaps for light 
 const SCRAPE = 'oil:scrape'; // paint dragged on nearly dry, so it catches in patches
 const BOKEH = 'oil:bokeh'; // an out-of-focus light
 const SOLID = 'oil:solid'; // flat colour laid edge to edge, with no ragged tail
+const MATTE = 'oil:matte'; // flat colour worked smooth, so the rows it was laid in do not show
 const EDGE = 'oil:edge'; // a hard line drawn with the point of the brush
 const SMUDGE = 'oil:smudge'; // thin paint with no edge at all, as if rubbed out with a finger
 
@@ -170,18 +171,25 @@ function paintFoliage(region: FillRegion, base: Rgb, cream: Rgb, p: Params, rng:
 
   const v = p.variety;
   const white = adjustColor(base, { lightness: 1.09, chroma: 0.4 });
+  // Pale washes, not saturated blocks: the colours are tints of white, and
+  // white itself sits in the middle of the run so that it is met most often.
   const zones: Rgb[] = [
-    adjustColor(base, { hue: 52 * v, chroma: 1 + 1.3 * v, lightness: 0.96 }), // rose
-    adjustColor(base, { hue: -58 * v, chroma: 1 + 0.9 * v }), // sky blue
-    adjustColor(base, { chroma: 1 + 0.8 * v, lightness: 0.92 }), // lilac
-    mixColor(base, cream, 0.8 * v), // cream
+    adjustColor(base, { hue: 52 * v, chroma: 1 + 0.8 * v, lightness: 1.0 }), // rose
+    adjustColor(base, { chroma: 1 + 0.45 * v, lightness: 0.97 }), // lilac
     white,
+    adjustColor(base, { hue: -58 * v, chroma: 1 + 0.6 * v, lightness: 1.02 }), // sky blue
+    mixColor(base, cream, 0.8 * v), // cream
   ];
   const noise = createNoise(seed());
   const zoneAt = (x: number, y: number): Rgb => {
-    const n = clamp(0.5 + noise(x / 170, y / 120) * 0.8, 0, 0.999);
-    const pick = clamp(n * zones.length + rng.normal(0, 0.14), 0, zones.length - 0.001);
-    return zones[Math.floor(pick)]!;
+    // Broad patches that run into one another: a neighbour's colour is mixed
+    // in near the border, and only now and then does a stray dab cross it.
+    const n = clamp(0.5 + noise(x / 250, y / 180) * 0.85, 0, 0.999) * zones.length;
+    const pick = clamp(n + rng.normal(0, 0.07), 0, zones.length - 0.001);
+    const here = Math.floor(pick);
+    const part = pick - here;
+    const next = zones[Math.min(zones.length - 1, here + 1)]!;
+    return part > 0.6 ? mixColor(zones[here]!, next, (part - 0.6) * 1.25) : zones[here]!;
   };
   const dusk: Rgb = [0.15, 0.09, 0.24];
 
@@ -284,7 +292,7 @@ function paintFoliage(region: FillRegion, base: Rgb, cream: Rgb, p: Params, rng:
         Math.min(size * rng.range(1.0, 1.6), y - top - shade * rng.range(0.35, 1)),
         size * rng.range(0.9, 1.4),
         // Paler towards the hem: colour sits in the half-light, not in the lights.
-        mixColor(toneColor(zoneAt(x, y), tone), white, 0.25 * depth ** 2),
+        mixColor(toneColor(zoneAt(x, y), tone), white, 0.12 + 0.38 * depth ** 1.5),
         rng.range(0.7, 1),
         region.part,
       );
@@ -333,8 +341,9 @@ function paintFoliage(region: FillRegion, base: Rgb, cream: Rgb, p: Params, rng:
         const color = rng.chance(0.25) ? white : toneColor(local, rng.range(0.2, 1));
         scrape(color, x, y, size * rng.range(1.3, 2.3), size * rng.range(1, 1.6));
       }
-      if (rng.chance(0.2)) {
-        scrape(mixColor(toneColor(local, -2.6), dusk, 0.35), x, y, size * rng.range(1.2, 2.2), size * rng.range(0.8, 1.4));
+      // A few darks only: too many and the tier looks bruised rather than brushed.
+      if (rng.chance(0.1)) {
+        scrape(mixColor(toneColor(local, -1.9), dusk, 0.25), x, y, size * rng.range(1.2, 2.2), size * rng.range(0.8, 1.4));
       }
     }
   });
@@ -555,9 +564,9 @@ function paintOrb(region: FillRegion, base: Rgb, p: Params, rng: Rng): Stroke[] 
   const radius = Math.sqrt(polygonArea(outer) / Math.PI);
   const seed = (): number => rng.int(0, 0x7fffffff);
   return [
-    spotStroke(HALO, at, radius * 5, base, 0.4 * p.glow, seed()),
-    spotStroke(ORB, at, radius * 1.6, mixColor(base, [1, 1, 1], 0.7), 1, seed()),
-    spotStroke(HALO, at, radius * 2.4, mixColor(base, [1, 1, 1], 0.7), 0.8 * p.glow, seed()),
+    spotStroke(HALO, at, radius * 4.4, base, 0.32 * p.glow, seed()),
+    spotStroke(ORB, at, radius * 1.5, mixColor(base, [1, 1, 1], 0.7), 1, seed()),
+    spotStroke(HALO, at, radius * 2.3, mixColor(base, [1, 1, 1], 0.7), 0.66 * p.glow, seed()),
   ];
 }
 
@@ -579,10 +588,10 @@ function paintStar(region: FillRegion, base: Rgb, p: Params, rng: Rng): Stroke[]
         {
           from: { x: at.x - dir.x * longest * 0.12, y: at.y - dir.y * longest * 0.12 },
           dir,
-          length: reach[i]! * (tip ? 1.3 : 1.5),
+          length: reach[i]! * (tip ? 1.12 : 1.4),
           bend: rng.normal(0, 1.5),
           width: longest * (tip ? 0.6 : 0.8),
-          color: toneColor(base, rng.normal(0.2, 0.4)),
+          color: toneColor(base, rng.normal(0.25, 0.25)),
           press: 1,
         },
         seed(),
@@ -590,8 +599,17 @@ function paintStar(region: FillRegion, base: Rgb, p: Params, rng: Rng): Stroke[]
       ),
     );
   });
-  strokes.push(spotStroke(ORB, at, longest * 0.6, toneColor(base, 0.4), 1, seed()));
-  strokes.push(spotStroke(HALO, at, longest * 1.5, toneColor(base, 1), 0.14 * p.glow, seed()));
+  // Thick paint from the middle well out into each arm, so the star is one
+  // solid shape of cream and not five strokes with the dark showing between.
+  strokes.push(spotStroke(ORB, at, longest * 0.5, toneColor(base, 0.3), 1, seed()));
+  outer.forEach((v, i) => {
+    if (reach[i]! <= average) return;
+    for (const along of [0.38, 0.62]) {
+      const spot: Vec2 = { x: at.x + (v.x - at.x) * along, y: at.y + (v.y - at.y) * along };
+      strokes.push(spotStroke(ORB, spot, longest * (0.31 - along * 0.27), toneColor(base, rng.normal(0.25, 0.2)), 1, seed()));
+    }
+  });
+  strokes.push(spotStroke(HALO, at, longest * 1.5, toneColor(base, 1), 0.1 * p.glow, seed()));
   return strokes;
 }
 
@@ -699,7 +717,7 @@ function runStroke(kind: string, path: readonly Vec2[], width: number, color: Rg
  * shape, shaded underneath, and then its outline drawn round it with the
  * point of the brush.
  */
-function paintTrinket(region: FillRegion, base: Rgb, _p: Params, rng: Rng, shiny = true): Stroke[] {
+function paintTrinket(region: FillRegion, base: Rgb, p: Params, rng: Rng, shiny = true): Stroke[] {
   const outer = region.rings[0]!;
   const box = boundsOf(outer);
   const wide = box.maxX - box.minX;
@@ -712,7 +730,17 @@ function paintTrinket(region: FillRegion, base: Rgb, _p: Params, rng: Rng, shiny
   const depthOf = (v: Vec2): number => clamp((v.y - box.minY) / Math.max(1, tall), 0, 1);
   const width = clamp((b.maxY - b.minY) * 0.24, 2.6, 9);
   const seed = (): number => rng.int(0, 0x7fffffff);
+  // A creature is worked smooth; a trinket keeps the ridges of the brush, which catch the light.
+  const flat = shiny ? SOLID : MATTE;
   const strokes: Stroke[] = [];
+
+  // It hangs among the lights, so a little of its own colour is thrown round
+  // it: without this it looks stuck on top of the picture rather than in it.
+  if (shiny) {
+    strokes.push(
+      spotStroke(HALO, centerOf(outer), Math.max(wide, tall) * 0.95, mixColor(base, [1, 1, 1], 0.45), 0.2 * p.glow, seed()),
+    );
+  }
 
   for (let y = b.minY + width * 0.45; y < b.maxY - width * 0.2; y += width * 0.55) {
     const row = crossingsAtY(ring, y);
@@ -723,7 +751,7 @@ function paintTrinket(region: FillRegion, base: Rgb, _p: Params, rng: Rng, shiny
         // Too narrow for the brush: one touch in the middle.
         const mid = turn({ x: (row[k]! + row[k + 1]!) / 2, y });
         if (row[k + 1]! - row[k]! > 1.5) {
-          strokes.push(runStroke(SOLID, [mid, { x: mid.x + 0.5, y: mid.y }], Math.max(1.5, row[k + 1]! - row[k]!), toneColor(base, -1.4 * depthOf(mid)), seed()));
+          strokes.push(runStroke(flat, [mid, { x: mid.x + 0.5, y: mid.y }], Math.max(1.5, row[k + 1]! - row[k]!), toneColor(base, -1.4 * depthOf(mid)), seed()));
         }
         continue;
       }
@@ -735,7 +763,7 @@ function paintTrinket(region: FillRegion, base: Rgb, _p: Params, rng: Rng, shiny
         for (let i = 0; i <= steps; i++) path.push(turn({ x: mix(x, end, i / steps), y: y + rng.normal(0, 0.25) }));
         const mid = path[Math.floor(path.length / 2)]!;
         const side = clamp((mid.x - box.minX) / Math.max(1, wide), 0, 1);
-        strokes.push(runStroke(SOLID, path, width, toneColor(base, 0.55 - 1.5 * depthOf(mid) - 0.7 * side + rng.normal(0, 0.22)), seed()));
+        strokes.push(runStroke(flat, path, width, toneColor(base, 0.55 - 1.5 * depthOf(mid) - 0.7 * side + rng.normal(0, shiny ? 0.22 : 0.09)), seed()));
         x = end - width * 0.3;
         if (end >= to) break;
       }
@@ -751,7 +779,8 @@ function paintTrinket(region: FillRegion, base: Rgb, _p: Params, rng: Rng, shiny
   }
 
   // The outline, drawn in one go with a fine brush: this is what gives it an edge.
-  const edge = mixColor(base, [0.13, 0.07, 0.17], 0.66);
+  // A darker mix of its own colour, not black: a painted edge, not an inked one.
+  const edge = mixColor(toneColor(base, -1.2), [0.16, 0.09, 0.22], 0.42);
   const contour: Vec2[] = [];
   for (let i = 0; i <= outer.length; i++) {
     const p0 = outer[i % outer.length]!;
@@ -761,7 +790,7 @@ function paintTrinket(region: FillRegion, base: Rgb, _p: Params, rng: Rng, shiny
       contour.push({ x: mix(p0.x, p1.x, j / n) + rng.normal(0, 0.2), y: mix(p0.y, p1.y, j / n) + rng.normal(0, 0.2) });
     }
   }
-  strokes.push(runStroke(EDGE, contour, clamp(Math.min(wide, tall) * 0.09, 2.2, 3.4), edge, seed(), rng.range(0.85, 1)));
+  strokes.push(runStroke(EDGE, contour, clamp(Math.min(wide, tall) * 0.08, 2, 3), edge, seed(), rng.range(0.85, 1)));
   return strokes;
 }
 
@@ -942,21 +971,28 @@ export const oil = defineBrush({
 
       if (stroke.part === 'snow') {
         // A flake caught falling: a short slanted streak, fainter the further away it is.
+        // No two alike: most are short streaks at their own slant, some are
+        // round dabs, and a few are big soft ones close to the eye.
         const [x, y] = stroke.points[0]!;
-        const r = stroke.size * 1.35;
-        const color = mixColor(base, parseColor(palette.paper), rng.range(0, 0.5));
-        const flow = rng.range(0.4, 0.9);
+        const kind = rng.next();
+        const near = kind > 0.9;
+        const round = !near && kind > 0.58;
+        const r = stroke.size * (near ? rng.range(2.2, 3.2) : rng.range(1.1, 1.9));
+        const color = mixColor(base, parseColor(palette.paper), near ? rng.range(0.35, 0.6) : rng.range(0, 0.5));
+        const flow = near ? rng.range(0.3, 0.5) : rng.range(0.45, 0.95);
+        const slant = rng.range(0.1, 1.3);
+        const fall = round || near ? rng.range(0.2, 0.7) : rng.range(1.6, 3);
         return [
           {
             layer: 'line',
             points: [0, 0.5, 1].map((s) => ({
-              x: x + r * 0.9 * s,
-              y: y + r * 2.6 * s,
-              halfWidth: r * mix(0.6, 0.4, s),
+              x: x + r * slant * s,
+              y: y + r * fall * s,
+              halfWidth: r * (round || near ? mix(0.75, 0.65, s) : mix(0.6, 0.38, s)),
               flow,
               t: 12 * s,
             })),
-            material: { color, softness: 0.85, roughness: 0.2, streak: 0 },
+            material: { color, softness: near ? 1 : rng.range(0.6, 0.9), roughness: near ? 0 : 0.25, streak: 0 },
             seed: stroke.seed,
           },
         ];
@@ -1011,8 +1047,10 @@ export const oil = defineBrush({
         ];
       }
       case SOLID:
+      case MATTE:
       case EDGE: {
         const line = stroke.part === EDGE;
+        const matte = stroke.part === MATTE;
         const ends = stroke.points.length - 1;
         return [
           // A solid thing stands in front of the light behind it: black on the
@@ -1034,11 +1072,13 @@ export const oil = defineBrush({
               x,
               y,
               // Only the very ends are rounded off.
-              halfWidth: stroke.size * 0.5 * (line ? 0.75 + 0.3 * pressure : i === 0 || i === ends ? 0.82 : 1),
+              halfWidth: stroke.size * (matte ? 0.72 : 0.5) * (line ? 0.75 + 0.3 * pressure : i === 0 || i === ends ? 0.82 : 1),
               flow: 1,
               t,
             })),
-            material: { color: base, softness: line ? 0.22 : 0.26, roughness: line ? 0.3 : 0.25, streak: line ? 0.1 : 0.4 },
+            material: matte
+              ? { color: base, softness: 0.55, roughness: 0.08, streak: 0.05 }
+              : { color: base, softness: line ? 0.22 : 0.26, roughness: line ? 0.3 : 0.25, streak: line ? 0.1 : 0.4 },
             seed: stroke.seed,
           },
         ];

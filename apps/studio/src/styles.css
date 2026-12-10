@@ -1291,3 +1291,22 @@ input[type='color'] {
 .tray-ends .chip {
   white-space: nowrap;
 }
+
+/* Said only where there are fingers to do it with. */
+.tip.touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .tip.touch {
+    display: block;
+    flex-basis: 100%;
+    margin: 0;
+  }
+}
+
+/* Every hidden word has been found. */
+.hint.all-found {
+  color: var(--accent);
+  font-weight: 600;
+}
