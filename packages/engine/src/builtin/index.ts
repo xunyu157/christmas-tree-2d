@@ -2,45 +2,14 @@ import { createDocument } from '../core/document/create';
 import type { Palette, TreeDocument } from '../core/document/types';
 import { definePlugin, PLUGIN_API_VERSION, PluginError, PluginRegistry } from '../core/plugin/registry';
 import { defineTheme, type ThemePreset } from '../core/plugin/types';
-import { crayon } from './brushes/crayon';
-import { marker } from './brushes/marker';
 import { oil } from './brushes/oil';
-import { pixel } from './brushes/pixel';
 import { boughTiers } from './generators/boughTiers';
 import { classicTiers } from './generators/classicTiers';
-import { deer, lamp, snowman } from './generators/figures';
+import { cabin, deer, lamp, snowman } from './generators/figures';
 import { flaredTiers } from './generators/flaredTiers';
 import { plumpTiers } from './generators/plumpTiers';
-import { bokeh, farTrees, mist, moon, snowfall, snowGround, snowMound, stars } from './generators/scenery';
+import { aurora, bokeh, farTrees, mist, moon, snowfall, snowGround, snowMound, stars } from './generators/scenery';
 import { builtinStickers } from './stickers/ornaments';
-
-/** Bright colours on cream paper, for media that tint the sheet. */
-export const classicPalette: Palette = {
-  paper: '#fbf8f0',
-  ink: '#2a2826',
-  leaf: '#3e9b55',
-  trunk: '#93603c',
-  star: '#f4c531',
-  accent1: '#e2493f',
-  accent2: '#3b7fd1',
-  accent3: '#f08a2b',
-  accent4: '#b05cc6',
-  snow: '#dfe9f5',
-};
-
-/** A clear winter night: deep blue sky, a green tree, candy-coloured baubles. */
-export const winterNightPalette: Palette = {
-  paper: '#1c2048',
-  ink: '#0d0f2b',
-  leaf: '#23803f',
-  trunk: '#7b4a2a',
-  star: '#ffd54a',
-  accent1: '#e9453f',
-  accent2: '#ff86bd',
-  accent3: '#4aa9ff',
-  accent4: '#a76cf0',
-  snow: '#eef3ff',
-};
 
 /** A frosted tree in pale lilac on near-black, lit with cream and white. */
 export const frostedNightPalette: Palette = {
@@ -58,26 +27,6 @@ export const frostedNightPalette: Palette = {
 
 export const builtinThemes: readonly ThemePreset[] = [
   defineTheme({
-    id: 'crayon',
-    label: { zh: '蜡笔', en: 'Crayon' },
-    brush: 'crayon',
-    palette: classicPalette,
-  }),
-  defineTheme({
-    id: 'marker',
-    label: { zh: '线稿马克笔', en: 'Ink & marker' },
-    brush: 'marker',
-    palette: classicPalette,
-  }),
-  defineTheme({
-    id: 'pixel',
-    label: { zh: '像素', en: 'Pixel art' },
-    brush: 'pixel',
-    palette: winterNightPalette,
-    behind: [{ generator: 'snow-ground' }],
-    inFront: [{ generator: 'snowfall' }],
-  }),
-  defineTheme({
     id: 'oil',
     label: { zh: '油画厚涂', en: 'Oil impasto' },
     brush: 'oil',
@@ -92,8 +41,8 @@ export const builtinThemes: readonly ThemePreset[] = [
 export const builtinPlugin = definePlugin({
   id: 'builtin',
   apiVersion: PLUGIN_API_VERSION,
-  brushes: [marker, crayon, pixel, oil],
-  generators: [classicTiers, plumpTiers, flaredTiers, boughTiers, snowGround, snowMound, snowfall, bokeh, mist, stars, moon, farTrees, snowman, lamp, deer],
+  brushes: [oil],
+  generators: [classicTiers, plumpTiers, flaredTiers, boughTiers, snowGround, snowMound, snowfall, bokeh, mist, stars, moon, farTrees, aurora, snowman, lamp, deer, cabin],
   stickers: builtinStickers,
   themes: builtinThemes,
 });
@@ -105,13 +54,13 @@ export function createDefaultRegistry(): PluginRegistry {
 
 export interface DefaultDocumentOptions {
   seed?: number;
-  /** Id of a built-in theme. Default `"crayon"`. */
+  /** Id of a built-in theme. Default `"oil"`. */
   theme?: string;
 }
 
 /** A ready-to-render document: one classic tree on a portrait sheet, in a built-in theme. */
 export function createDefaultDocument(options: DefaultDocumentOptions = {}): TreeDocument {
-  const id = options.theme ?? 'crayon';
+  const id = options.theme ?? 'oil';
   const theme = builtinThemes.find((t) => t.id === id);
   if (!theme) throw new PluginError(`Unknown theme "${id}".`);
   return createDocument({
@@ -123,5 +72,5 @@ export function createDefaultDocument(options: DefaultDocumentOptions = {}): Tre
   });
 }
 
-export { deer, farTrees, lamp, moon, snowman, stars };
-export { bokeh, boughTiers, classicTiers, flaredTiers, mist, plumpTiers, crayon, marker, oil, pixel, snowfall, snowGround, snowMound };
+export { aurora, cabin, deer, farTrees, lamp, moon, snowman, stars };
+export { bokeh, boughTiers, classicTiers, flaredTiers, mist, plumpTiers, oil, snowfall, snowGround, snowMound };

@@ -53,6 +53,18 @@ body {
   gap: 8px;
 }
 
+/* The buttons wanted less often: one more group here; a phone held upright folds them away. */
+.more {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Only on a phone held upright. */
+.upright {
+  display: none;
+}
+
 .label {
   color: var(--muted);
   font-size: 13px;
@@ -704,10 +716,12 @@ input[type='color'] {
     display: inline;
   }
 
+  /* One row: what is used all the time, the link to send, and 更多 for the rest. */
   .toolbar {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
     padding: 10px;
   }
 
@@ -721,17 +735,54 @@ input[type='color'] {
 
   .toolbar .label.lead {
     display: block;
-    grid-column: 1 / -1;
+    flex: 1 0 100%;
     font-size: 14px;
     text-align: center;
   }
 
   .toolbar .chip {
+    flex: 1 1 0;
     min-width: 0;
-    padding: 10px 4px;
-    font-size: 15px;
+    padding: 10px 2px;
+    font-size: 14px;
     text-align: center;
     white-space: nowrap;
+  }
+
+  .toolbar .chip.send {
+    flex-grow: 1.35;
+  }
+
+  .chip.upright {
+    display: block;
+  }
+
+  /* The rest drops down from the right end of the row when 更多 is pressed. */
+  .more {
+    display: none;
+    position: absolute;
+    top: calc(100% - 4px);
+    right: 10px;
+    z-index: 30;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    min-width: 132px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 10px 28px rgb(0 0 0 / 0.28);
+  }
+
+  .more.open {
+    display: flex;
+  }
+
+  .toolbar .more .chip {
+    flex: none;
+    padding: 11px 14px;
+    font-size: 15px;
   }
 
   .chip.make {
@@ -757,11 +808,11 @@ input[type='color'] {
     padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
   }
 
-  /* Two rows of six: every ornament in sight, none of them too small for a thumb. */
+  /* Two rows of seven: every ornament in sight, none of them too small for a thumb. */
   .shelf {
     flex: 1 0 100%;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 48px));
+    grid-template-columns: repeat(7, minmax(0, 48px));
     justify-content: space-between;
     gap: 6px 4px;
   }
@@ -1049,6 +1100,10 @@ input[type='color'] {
     min-width: 0;
   }
 
+  .more {
+    display: contents;
+  }
+
   .toolbar {
     grid-column: 2;
     grid-row: 1;
@@ -1179,7 +1234,7 @@ input[type='color'] {
 /* A tablet held upright: the same layout as a phone, but wide enough for the ornaments in one row. */
 @media (orientation: portrait) and (min-width: 620px) and (max-width: 1100px) {
   .shelf {
-    grid-template-columns: repeat(11, 48px);
+    grid-template-columns: repeat(auto-fill, 48px);
     justify-content: start;
     gap: 8px;
   }

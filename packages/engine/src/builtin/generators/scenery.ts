@@ -301,3 +301,53 @@ export const farTrees = defineGenerator({
     return { frame, details: [], fills };
   },
 });
+
+/** Northern lights: curtains of green light hanging across the top of the sky, violet at their upper edge. */
+export const aurora = defineGenerator({
+  id: 'aurora',
+  label: { zh: '极光', en: 'Northern lights' },
+  params: {
+    bands: {
+      type: 'number',
+      label: { zh: '光带', en: 'Bands' },
+      default: 2,
+      min: 1,
+      max: 4,
+      step: 1,
+    },
+  } satisfies ParamSchema,
+
+  generate({ params: p, rng, canvas }) {
+    const { width: W, height: H } = canvas;
+    const unit = H / 1000;
+    const fills: FillRegion[] = [];
+    for (let b = 0; b < Math.round(p.bands); b++) {
+      // The foot of the curtain: a slow wave across the sheet, each band at its own height.
+      const level = H * (0.2 + 0.1 * b + rng.range(-0.02, 0.02));
+      const swing = H * rng.range(0.03, 0.07);
+      const phase = rng.range(0, Math.PI * 2);
+      const waves = rng.range(1.1, 2.1);
+      const from = W * rng.range(-0.05, 0.2);
+      const to = W * rng.range(0.8, 1.05);
+      const rays = Math.max(8, Math.round((to - from) / (unit * 14)));
+      for (let i = 0; i <= rays; i++) {
+        const s = i / rays;
+        const x = from + (to - from) * s + rng.normal(0, unit * 6);
+        const foot = level + Math.sin(phase + s * waves * Math.PI * 2) * swing;
+        // Fainter towards either end of the band, and never two rays the same height.
+        const tall = unit * (150 + 70 * Math.sin(phase * 3 + s * 23) + rng.range(-25, 25)) * (0.45 + 0.55 * Math.sin(Math.PI * s));
+        const steps = 7;
+        for (let k = 0; k < steps; k++) {
+          const up = k / (steps - 1);
+          fills.push({
+            rings: [circlePoints({ x: x + rng.normal(0, unit * 3), y: foot - tall * up }, unit * (17 + 17 * up), 10)],
+            // Green where the curtain is brightest, at its foot; violet where it thins out above.
+            color: up < 0.45 ? '#6dffb4' : up < 0.75 ? '#62d8d0' : '#a98cff',
+            part: up < 0.2 ? 'aurora' : up < 0.6 ? 'aurora-mid' : 'aurora-high',
+          });
+        }
+      }
+    }
+    return { frame: [], details: [], fills };
+  },
+});

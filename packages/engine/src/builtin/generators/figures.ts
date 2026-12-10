@@ -78,12 +78,14 @@ export const snowman = defineGenerator({
     const f = p.side < 0 ? 1 : -1;
     const lean = rng.normal(0, 2.5) * u;
     const at = (dx: number, up: number): Vec2 => ({ x: foot.x + f * dx * u + (lean * up) / 200, y: foot.y - up * u });
+    // The hat, and the patch round it that moves when it jumps.
+    const hat = { center: at(0, 216), radius: 40 * u };
     const ball = (dx: number, up: number, r: number, color: string, n = 26): FillRegion => ({
       rings: [circlePoints(at(dx, up), r * u, n, rng.range(0, 1))],
       color,
       part: 'charm',
-      // Each of the three snowballs shakes when it is touched.
-      ...(n > 20 ? { touch: 'foliage' as const } : {}),
+      // Touch any of the three snowballs and the hat jumps.
+      ...(n > 20 ? { touch: 'hop' as const, focus: hat } : {}),
     });
     const shape = (points: Vec2[], color: string): FillRegion => ({ rings: [points], color, part: 'charm' });
     const twig = '#8a6548';
@@ -107,7 +109,7 @@ export const snowman = defineGenerator({
         shape([at(11, 150), at(22, 151), at(26, 125), at(21, 119), at(15, 122)], '#c9353d'),
         // Hat: brim, crown, band.
         shape([at(-31, 201), at(31, 201), at(31, 194), at(-31, 194)], '#4a4560'),
-        shape([at(-19, 234), at(19, 236), at(20, 200), at(-20, 200)], '#4a4560'),
+        { ...shape([at(-19, 234), at(19, 236), at(20, 200), at(-20, 200)], '#4a4560'), touch: 'hop', focus: hat },
         shape([at(-20, 209), at(20, 209), at(20, 201), at(-20, 201)], '#c9353d'),
         // Face.
         shape([at(5, 183), at(36, 177), at(5, 173)], '#f08a2b'),
@@ -186,10 +188,65 @@ export const deer = defineGenerator({
       fills: [
         patch(foot, 95 * u * 0.65, u * 0.65),
         ...ANTLERS.map((tine): FillRegion => ({ rings: [place(tine)], color: '#a58468', part: 'figure' })),
-        { rings: [place(DEER)], color: '#b9814f', part: 'figure', touch: 'foliage' },
+        // Touch it and it lifts its head and shakes its ears.
+        { rings: [place(DEER)], color: '#b9814f', part: 'figure', touch: 'nod', focus: { center: place([[74, 12]])[0]!, radius: 24 * u } },
         // Pale rump and a dark eye.
         { rings: [circlePoints(place([[12, 50]])[0]!, 4.2 * u, 10)], color: '#efe3d3', part: 'charm' },
         { rings: [circlePoints(place([[77, 19.5]])[0]!, 1.5 * u, 8)], color: '#221d2c', part: 'charm' },
+      ],
+    };
+  },
+});
+
+/** A cabin a little way off, with a lit window and smoke going up from the chimney. */
+export const cabin = defineGenerator({
+  id: 'cabin',
+  label: { zh: '小木屋', en: 'Cabin' },
+  params: standing,
+
+  generate({ params: p, rng, canvas }) {
+    const { at: foot, scale } = footing(canvas, p.side, rng.range(0.6, 0.7));
+    // Further off than the figures: smaller, and standing a little higher up the sheet.
+    const u = (p.size * scale * canvas.height * 1.3) / 1000;
+    const ground = { x: foot.x, y: foot.y - canvas.height * 0.03 };
+    // Its window is on the side nearer the tree.
+    const f = p.side < 0 ? 1 : -1;
+    const at = (dx: number, up: number): Vec2 => ({ x: ground.x + f * dx * u, y: ground.y - up * u });
+    const shape = (points: Vec2[], color: string, part = 'figure'): FillRegion => ({ rings: [points], color, part });
+    const timber = '#5d4737';
+    const dark = '#33273a';
+    const pane = at(26, 36);
+    const smoke: FillRegion[] = [];
+    for (let i = 0; i < 6; i++) {
+      // Each puff higher, wider and further downwind than the last.
+      const drift = i * i * 2.2 + rng.normal(0, 3);
+      smoke.push({
+        rings: [circlePoints(at(-34 - drift, 136 + i * 24 + rng.normal(0, 4)), (11 + i * 5.5) * u, 12)],
+        color: 'snow',
+        part: 'smoke',
+      });
+    }
+    return {
+      frame: [],
+      details: [],
+      fills: [
+        patch(ground, 130 * u, u),
+        ...smoke,
+        // The light the window throws comes first; the pane is painted over the middle of it.
+        { rings: [circlePoints(pane, 15 * u, 18)], color: 'star', part: 'lamplight', touch: 'window' },
+        // Chimney, behind the roof.
+        shape([at(-42, 84), at(-26, 84), at(-26, 132), at(-42, 132)], '#6b4a3f'),
+        shape([at(-46, 132), at(-22, 132), at(-22, 139), at(-46, 139)], 'snow', 'charm'),
+        // Walls and door.
+        shape([at(-62, 0), at(62, 0), at(62, 64), at(-62, 64)], timber),
+        shape([at(-44, 0), at(-18, 0), at(-18, 42), at(-44, 42)], dark),
+        // The window: a warm pane, crossed by its bars.
+        shape([at(9, 22), at(43, 22), at(43, 50), at(9, 50)], 'star', 'charm'),
+        shape(quad(at(26, 22), at(26, 50), 1.7 * u), dark),
+        shape(quad(at(9, 36), at(43, 36), 1.7 * u), dark),
+        // Roof, and the snow lying on it.
+        shape([at(-78, 58), at(78, 58), at(0, 120)], dark),
+        shape([at(-82, 60), at(-68, 56), at(0, 108), at(68, 56), at(82, 60), at(0, 126)], 'snow', 'charm'),
       ],
     };
   },

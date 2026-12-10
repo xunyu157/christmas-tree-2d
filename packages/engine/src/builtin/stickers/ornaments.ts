@@ -348,6 +348,173 @@ export const gingerbreadSticker = defineSticker({
   },
 });
 
+/** A bar from `a` to `b`, `half` wide to either side, in fractions of the sticker's size. */
+const bar = (a: readonly [number, number], b: readonly [number, number], half: number): [number, number][] => {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const nx = (-(b[1] - a[1]) / length) * half;
+  const ny = ((b[0] - a[0]) / length) * half;
+  return [
+    [a[0] + nx, a[1] + ny],
+    [b[0] + nx, b[1] + ny],
+    [b[0] - nx, b[1] - ny],
+    [a[0] - nx, a[1] - ny],
+  ];
+};
+
+/** A snowflake: six arms, each with a pair of barbs, round a small hub. */
+export const snowflakeSticker = defineSticker({
+  id: 'snowflake',
+  label: { zh: '雪花', en: 'Snowflake' },
+  color: '#eaf3ff',
+  size: 84,
+  shape(ctx) {
+    const part = 'charm';
+    const tilt = ctx.rng.range(0, Math.PI / 3);
+    const way = (angle: number, r: number): [number, number] => [Math.cos(angle) * r, Math.sin(angle) * r];
+    const shapes: Vec2[][] = [];
+    for (let i = 0; i < 6; i++) {
+      const a = tilt + (i * Math.PI) / 3;
+      shapes.push(place(ctx, bar(way(a, 0.05), way(a, 0.48), 0.036)));
+      // Two barbs two-thirds of the way out, swept towards the tip.
+      const [bx, by] = way(a, 0.3);
+      for (const side of [-1, 1]) {
+        const [dx, dy] = way(a + side * 0.95, 0.17);
+        shapes.push(place(ctx, bar([bx, by], [bx + dx, by + dy], 0.03)));
+      }
+    }
+    shapes.push(circlePoints(ctx.at, ctx.size * 0.085, 10));
+    return {
+      frame: [],
+      details: [],
+      fills: shapes.map((ring) => ({ rings: [ring], color: ctx.color, part })),
+    };
+  },
+});
+
+/** A pine cone, with a cap of snow. */
+export const pineconeSticker = defineSticker({
+  id: 'pinecone',
+  label: { zh: '松果', en: 'Pine cone' },
+  color: '#8a5a3c',
+  size: 84,
+  shape(ctx) {
+    const part = 'figure';
+    // Broad at the shoulder, drawn in to a blunt tip below.
+    const side: [number, number][] = [
+      [0.1, -0.36],
+      [0.24, -0.28],
+      [0.31, -0.1],
+      [0.28, 0.1],
+      [0.19, 0.3],
+      [0.07, 0.44],
+    ];
+    const body = rounded(place(ctx, [...side, ...side.map(([x, y]): [number, number] => [-x, y]).reverse()]), 2);
+    // Rows of scales, fewer as the cone narrows; each row sits between the scales of the one above.
+    const scales: Vec2[][] = [];
+    [
+      [-0.2, 3, 0.2],
+      [-0.03, 2, 0.19],
+      [0.13, 3, 0.15],
+      [0.28, 2, 0.1],
+    ].forEach(([y, n, spread]) => {
+      for (let i = 0; i < n!; i++) {
+        const x = n === 1 ? 0 : -spread! + (2 * spread! * i) / (n! - 1);
+        scales.push(
+          rounded(
+            place(ctx, [
+              [x - 0.075, y! - 0.05],
+              [x + 0.075, y! - 0.05],
+              [x + 0.06, y! + 0.04],
+              [x, y! + 0.085],
+              [x - 0.06, y! + 0.04],
+            ]),
+            1,
+          ),
+        );
+      }
+    });
+    const snow = rounded(
+      place(ctx, [
+        [-0.2, -0.3],
+        [-0.1, -0.42],
+        [0.1, -0.42],
+        [0.2, -0.3],
+        [0.1, -0.25],
+        [0, -0.3],
+        [-0.1, -0.25],
+      ]),
+      1,
+    );
+    const loop = circlePoints({ x: ctx.at.x, y: ctx.at.y - ctx.size * 0.46 }, ctx.size * 0.055, 10);
+    return {
+      frame: [outline(body, part, ctx.size)],
+      details: [],
+      fills: [
+        { rings: [loop], color: 'star', part: 'charm' },
+        { rings: [body], color: ctx.color, part },
+        // The lips of the scales catch what light there is.
+        ...scales.map((ring) => ({ rings: [ring], color: '#c79a6c', part })),
+        { rings: [snow], color: CREAM, part: 'charm' },
+      ],
+    };
+  },
+});
+
+/** A candle in a clip, alight. */
+export const candleSticker = defineSticker({
+  id: 'candle',
+  label: { zh: '蜡烛', en: 'Candle' },
+  color: '#fff1d6',
+  size: 92,
+  reacts: 'light',
+  shape(ctx) {
+    const part = 'charm';
+    const wax = rounded(
+      place(ctx, [
+        [-0.1, -0.16],
+        [0.1, -0.16],
+        [0.1, 0.34],
+        [-0.1, 0.34],
+      ]),
+      1,
+    );
+    // A run of wax down one side.
+    const drip = rounded(
+      place(ctx, [
+        [0.02, -0.16],
+        [0.11, -0.16],
+        [0.115, 0.0],
+        [0.07, 0.05],
+        [0.03, -0.02],
+      ]),
+      1,
+    );
+    const dish = rounded(
+      place(ctx, [
+        [-0.22, 0.33],
+        [0.22, 0.33],
+        [0.17, 0.43],
+        [-0.17, 0.43],
+      ]),
+      1,
+    );
+    const wick = place(ctx, bar([0, -0.16], [0, -0.23], 0.012));
+    const flame = circlePoints({ x: ctx.at.x, y: ctx.at.y - ctx.size * 0.31 }, ctx.size * 0.085, 14);
+    return {
+      frame: [outline(wax, part, ctx.size)],
+      details: [],
+      fills: [
+        { rings: [dish], color: 'star', part },
+        { rings: [wax], color: ctx.color, part },
+        { rings: [drip], color: CREAM, part },
+        { rings: [wick], color: '#3a2d2a', part: 'figure' },
+        // The flame is light, not paint; it is also where the candle answers a touch.
+        { rings: [flame], color: '#ffc862', part: 'ornament', touch: 'light' },
+      ],
+    };
+  },
+});
+
 export const builtinStickers = [
   lightSticker,
   starSticker,
@@ -357,4 +524,7 @@ export const builtinStickers = [
   caneSticker,
   stockingSticker,
   gingerbreadSticker,
+  snowflakeSticker,
+  pineconeSticker,
+  candleSticker,
 ] as const;

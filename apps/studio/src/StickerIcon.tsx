@@ -8,6 +8,9 @@ const DEFAULT_COLOR: Readonly<Record<string, string>> = {
   cane: '#e0465a',
   stocking: '#d8404f',
   gingerbread: '#c98a52',
+  snowflake: '#eaf3ff',
+  pinecone: '#8a5a3c',
+  candle: '#fff1d6',
 };
 
 interface Props {
@@ -88,6 +91,37 @@ export function StickerIcon({ sticker, color }: Props) {
             <circle cx="-6.5" cy="-33" r="2.6" />
             <circle cx="6.5" cy="-33" r="2.6" />
           </g>
+        </>
+      )}
+      {sticker === 'snowflake' && (
+        <g stroke={fill} strokeWidth="7" strokeLinecap="round" fill="none">
+          {[0, 60, 120].map((turn) => (
+            <g key={turn} transform={`rotate(${turn})`}>
+              <path d="M0,-46 V46" />
+              <path d="M0,-28 L-13,-41 M0,-28 L13,-41 M0,28 L-13,41 M0,28 L13,41" strokeWidth="5.5" />
+            </g>
+          ))}
+        </g>
+      )}
+      {sticker === 'pinecone' && (
+        <>
+          <path d="M0,-38 C26,-38 34,-12 28,10 C22,30 10,44 0,46 C-10,44 -22,30 -28,10 C-34,-12 -26,-38 0,-38 Z" fill={fill} />
+          <g fill="#c79a6c">
+            {[
+              [-20, -20], [0, -20], [20, -20], [-10, -3], [10, -3], [-15, 13], [0, 13], [15, 13], [-7, 28], [7, 28],
+            ].map(([x, y]) => (
+              <path key={`${x},${y}`} d={`M${x! - 7.5},${y! - 5} H${x! + 7.5} L${x! + 6},${y! + 4} L${x},${y! + 8.5} L${x! - 6},${y! + 4} Z`} />
+            ))}
+          </g>
+          <path d="M-20,-30 L-10,-42 H10 L20,-30 L10,-25 L0,-30 L-10,-25 Z" fill="#fffaf0" strokeLinejoin="round" />
+        </>
+      )}
+      {sticker === 'candle' && (
+        <>
+          <circle cy="-31" r="17" fill="#ffc862" opacity="0.35" />
+          <path d="M0,-42 C7,-33 8,-27 0,-22 C-8,-27 -7,-33 0,-42 Z" fill="#ffd98a" />
+          <rect x="-10" y="-16" width="20" height="50" rx="3" fill={fill} />
+          <path d="M-22,33 H22 L17,43 H-17 Z" fill="#f5dfae" />
         </>
       )}
     </svg>

@@ -31,9 +31,17 @@ export interface FillRegion {
   part?: string;
   /**
    * Makes the area something to touch, and says how it answers: like a lamp,
-   * the star, or a bough that shakes. Left out, the part decides.
+   * the star, or a bough that shakes; `hop` jumps up and lands again, `nod`
+   * bobs and shakes, `window` goes dark and lights again. Left out, the part
+   * decides.
    */
-  touch?: 'light' | 'star' | 'foliage';
+  touch?: 'light' | 'star' | 'foliage' | 'hop' | 'nod' | 'window';
+  /**
+   * Where the answer shows, when that is not the area itself: touching any of
+   * a snowman's snowballs makes its hat jump. On a sticker, an area with a
+   * `touch` marks the spot the whole sticker answers from (a candle's flame).
+   */
+  focus?: { center: Vec2; radius: number };
 }
 
 /**
@@ -170,12 +178,6 @@ export interface Surface {
   paint: SurfaceFinish;
   /** Strength of the glow layer. Default 1. */
   glow?: number;
-  /**
-   * Side of one square of the pixel grid, in document units. When set, the
-   * picture is shown as hard-edged squares of that size (pixel art); leave it
-   * out for a smooth picture.
-   */
-  pixel?: number;
   /** 0–1: how much thick paint catches the light along its ridges. Default 0. */
   relief?: number;
   /** 0–1: how much the bare sheet darkens towards its corners and lifts in the middle. Default 0. */

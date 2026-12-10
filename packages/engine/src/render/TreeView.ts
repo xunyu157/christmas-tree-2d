@@ -66,7 +66,7 @@ export class TreeView {
   private boilEnabled: boolean;
   private readonly boilFps: number;
   private readonly boilAmount: number;
-  /** The current medium's say in how much it jitters; pixel art holds still. */
+  /** The current medium's say in how much it jitters; one that asks for none holds still. */
   private boilScale = 1;
   private readonly effects = new Effects();
   private effectsShown = false;
@@ -255,11 +255,52 @@ export class TreeView {
       }
       return undefined;
     }
-    if (spot.kind === 'light') this.effects.light(spot.center, spot.radius, spot.color);
+    // Where it answers from: the flame of a candle, the hat of a snowman.
+    const at = spot.focus?.center ?? spot.center;
+    const reach = spot.focus?.radius ?? spot.radius;
+    if (spot.kind === 'light') this.effects.light(at, reach, spot.color);
+    else if (spot.kind === 'hop') this.effects.hop(at, reach);
+    else if (spot.kind === 'nod') this.effects.nod(at, reach);
+    else if (spot.kind === 'window') this.effects.blink(at, reach, spot.color);
     else if (spot.kind === 'star') this.effects.star(spot.center, spot.radius, spot.color);
     else if (spot.kind === 'foliage' && spot.ring) this.effects.foliage(spot.center, spot.ring, { x, y });
     else this.effects.shimmer(spot.center, spot.radius, spot.color);
     return spot;
+  }
+
+  /** Every lamp in the picture, from the top of the sheet down. */
+  private lamps(): Hotspot[] {
+    return this.hotspots.filter((spot) => spot.kind === 'light' || spot.kind === 'window').sort((a, b) => a.center.y - b.center.y);
+  }
+
+  /**
+   * Light every lamp in the picture, one after another from the top down, and
+   * keep them alight until `release`. Returns, for each lamp, how long after
+   * now it catches (ms) and how far up the sheet it is (0 at the foot, 1 at the
+   * top): enough to ring a note for each as it lights.
+   */
+  kindle(): { wait: number; height: number }[] {
+    const lamps = this.lamps();
+    const waits = this.effects.kindle(
+      lamps.map((spot) => ({ center: spot.focus?.center ?? spot.center, radius: spot.focus?.radius ?? spot.radius, color: spot.color })),
+    );
+    return lamps.map((spot, i) => ({ wait: waits[i] ?? 0, height: 1 - spot.center.y / this.sheet.height }));
+  }
+
+  /** Let the lamps lit by `kindle` die down. */
+  release(): void {
+    this.effects.release();
+  }
+
+  /**
+   * A finale: shooting stars cross the sky while every lamp lights, holds for
+   * a few seconds and dies down by itself. Returns what `kindle` returns.
+   */
+  celebrate(): { wait: number; height: number }[] {
+    this.effects.shower(this.sheet.width, this.sheet.height);
+    const lit = this.kindle();
+    this.effects.after(4200, () => this.effects.release());
+    return lit;
   }
 
   /** Length of the drawing animation at speed 1, in ms. */
@@ -293,6 +334,24 @@ export class TreeView {
     this.clearLayers();
     this.player.reset();
     this.playhead = Math.min(this.player.duration, Math.max(0, timeMs));
+    this.player.advance(this.playhead, this.painter);
+    this.painter.flush(this.targets);
+    this.playing = false;
+    this.options.onProgress?.(this.progress);
+    this.present();
+  }
+
+  /**
+   * Carry the drawing on to `timeMs` and hold there, without starting it again:
+   * for stepping through it a frame at a time. Going back starts it again, as `seek` does.
+   */
+  advanceTo(timeMs: number): void {
+    if (!this.player) return;
+    if (timeMs < this.playhead) {
+      this.seek(timeMs);
+      return;
+    }
+    this.playhead = Math.min(this.player.duration, timeMs);
     this.player.advance(this.playhead, this.painter);
     this.painter.flush(this.targets);
     this.playing = false;
@@ -366,6 +425,7 @@ export class TreeView {
       this.renderer.render({ container: this.blank, target: this.fx, clear: true, clearColor: [0, 0, 0, 0] });
       this.painter.paint(this.effects.ribbons(), this.fx);
       this.compositor.setPoke(...this.effects.poke());
+      this.compositor.setShade(...this.effects.shade());
       // One more pass after the last spark dies, to wipe it away.
       this.effectsShown = this.effects.active;
       this.dirty = true;

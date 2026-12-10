@@ -120,12 +120,14 @@ uniform vec4 uPaintFinish; // grain, gain, body, opacity
 uniform vec4 uLineFinish;
 uniform vec4 uBoil;        // line shove, paint shove (document units), frame offset xy
 uniform vec4 uMist;        // bloom, unused x3
-uniform vec4 uPoke;        // a shaken patch: centre xy, reach, sideways shove (document units)
-uniform vec4 uLook;        // glow strength, pixel size (document units, 0 = smooth), relief, vignette
+uniform vec4 uPoke;        // a shaken patch: centre xy, reach across, how tall it is next to that
+uniform vec4 uShove;       // how far that patch is shoved: xy (document units), unused x2
+uniform vec4 uShade;       // a patch gone dark: centre xy, reach, how dark (0–1)
+uniform vec4 uLook;        // glow strength, unused, relief, vignette
 
 out vec4 finalColor;
 
-// 4x4 ordered-dither threshold for a square of the pixel grid, in (0, 1).
+// 4x4 ordered-dither threshold, in (0, 1): turns the mist a little from point to point.
 float bayer(vec2 cell) {
   const float m[16] = float[16](
     0.0, 8.0, 2.0, 10.0,
@@ -135,11 +137,6 @@ float bayer(vec2 cell) {
   );
   ivec2 p = ivec2(mod(cell, 4.0));
   return (m[p.x + p.y * 4] + 0.5) / 16.0;
-}
-
-// Pixel art has no half-covered squares: a square is either painted or not.
-vec4 snap(vec4 pigment) {
-  return pigment.a > 0.5 ? vec4(pigment.rgb / pigment.a, 1.0) : vec4(0.0);
 }
 
 float luminance(vec3 c) {
@@ -166,23 +163,14 @@ vec3 lay(vec3 base, vec4 pigment, float valley, vec4 finish) {
 
 void main() {
   vec2 doc = vUV * uDocSize;
-
-  // Pixel art: every point inside a square of the grid shows what is at the
-  // square's centre, so the picture is made of flat, hard-edged squares.
-  float pixel = uLook.y;
-  vec2 cell = vec2(0.0);
-  if (pixel > 0.0) {
-    cell = floor(doc / pixel);
-    doc = (cell + 0.5) * pixel;
-  }
-  vec2 uv = doc / uDocSize;
+  vec2 uv = vUV;
 
   // A touched bough wags: everything painted near it is shoved sideways (and
   // dips a little), most at the centre of the patch. The paper stays put.
   if (uPoke.z > 0.0) {
-    vec2 away = (doc - uPoke.xy) / vec2(uPoke.z, uPoke.z * 0.42);
+    vec2 away = (doc - uPoke.xy) / vec2(uPoke.z, uPoke.z * uPoke.w);
     float hold = exp(-dot(away, away));
-    uv -= vec2(uPoke.w, -abs(uPoke.w) * 0.3) * hold / uDocSize;
+    uv -= uShove.xy * hold / uDocSize;
   }
 
   vec4 paper = texture(uPaper, doc / uPaperTile);
@@ -198,10 +186,6 @@ void main() {
   vec4 paint = texture(uPaint, paintUV);
   vec4 line = texture(uLine, uv + lineShove * 2.0 * uBoil.x / uDocSize);
   vec4 glow = texture(uGlow, paintUV);
-  if (pixel > 0.0) {
-    paint = snap(paint);
-    line = snap(line);
-  }
 
   vec3 sheet = uPaperColor * (1.0 - 0.04 * valley) * (0.99 + 0.02 * paper.b);
   // Vignette: the bare sheet falls away into the corners and lifts a little
@@ -253,13 +237,16 @@ void main() {
     color = 1.0 - (1.0 - clamp(color, 0.0, 1.0)) * (1.0 - light);
   }
 
-  // Light is added last and ignores the paper. On a pixel grid it is banded
-  // and dithered, the way a glow is drawn by hand in pixel art.
+  // Light is added last and ignores the paper.
   if (glow.a > 0.002) {
-    float amount = glow.a;
-    if (pixel > 0.0) amount = floor(amount * 4.0 + bayer(cell)) / 4.0;
-    vec3 light = clamp(glow.rgb / glow.a * amount * uLook.x, 0.0, 1.0);
+    vec3 light = clamp(glow.rgb * uLook.x, 0.0, 1.0);
     color = 1.0 - (1.0 - clamp(color, 0.0, 1.0)) * (1.0 - light);
+  }
+
+  // A light put out for a moment: the patch round it goes dark, softly at the edge.
+  if (uShade.w > 0.0) {
+    vec2 off = (vUV * uDocSize - uShade.xy) / uShade.z;
+    color = clamp(color, 0.0, 1.0) * (1.0 - uShade.w * exp(-dot(off, off) * 1.4));
   }
 
   // Passing light goes over everything, unshaken.

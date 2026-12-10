@@ -69,7 +69,7 @@ const params = {
 type Params = ParamValues<typeof params>;
 
 /** Shapes a painter does not outline: the paint itself gives them their edge. */
-const UNOUTLINED = new Set(['foliage', 'trunk', 'star', 'ornament', 'ground', 'bokeh', 'mist', 'bow', 'bell', 'gift', 'charm', 'starlight', 'moon', 'faraway', 'lamplight', 'figure']);
+const UNOUTLINED = new Set(['foliage', 'trunk', 'star', 'ornament', 'ground', 'bokeh', 'mist', 'bow', 'bell', 'gift', 'charm', 'starlight', 'moon', 'faraway', 'lamplight', 'figure', 'smoke', 'aurora', 'aurora-mid', 'aurora-high']);
 
 /** Kinds of mark this brush makes for itself while filling an area. */
 const HALO = 'oil:halo'; // a soft pool of light
@@ -133,11 +133,13 @@ function spotStroke(
   color: Rgb,
   strength: number,
   seed: number,
+  /** How long the mark takes, in ms, when it is one of so many that the usual moment would add up. */
+  quick?: number,
 ): Stroke {
   const p = clamp(strength, 0, 1);
   // A fleck is gone in an instant; a blob or a pool of light takes a moment.
   // The rubbing-out of an edge is hundreds of touches; each is over at once.
-  const duration = kind === FLECK ? 2 : kind === SMUDGE ? 2.5 : 14;
+  const duration = quick ?? (kind === FLECK ? 2 : kind === SMUDGE ? 2.5 : 14);
   return {
     role: 'fill',
     color: toHex(color),
@@ -1176,6 +1178,39 @@ export const oil = defineBrush({
         return [
           spotStroke(HALO, at, radius * 6.5, base, 0.2 * p.glow, seed()),
           spotStroke(HALO, at, radius * 2.8, base, 0.36 * p.glow, seed()),
+        ];
+      }
+      case 'smoke': {
+        // Smoke: paint rubbed thin with a finger, the colour of the snow with the night in it.
+        const ring = region.rings[0]!;
+        return [
+          spotStroke(
+            SMUDGE,
+            centerOf(ring),
+            Math.sqrt(polygonArea(ring) / Math.PI) * 1.5,
+            mixColor(base, parseColor(palette.paper), 0.35),
+            rng.range(0.1, 0.17) * p.glow,
+            rng.int(0, 0x7fffffff),
+          ),
+        ];
+      }
+      case 'aurora':
+      case 'aurora-mid':
+      case 'aurora-high': {
+        // Northern lights: nothing but light, strongest at the foot of the curtain.
+        const ring = region.rings[0]!;
+        const level = region.part === 'aurora' ? 0.07 : region.part === 'aurora-mid' ? 0.048 : 0.026;
+        return [
+          spotStroke(
+            HALO,
+            centerOf(ring),
+            Math.sqrt(polygonArea(ring) / Math.PI) * 1.6,
+            base,
+            level * rng.range(0.85, 1.15) * p.glow,
+            rng.int(0, 0x7fffffff),
+            // A curtain is a thousand touches of light: it is swept in, not dotted.
+            0.6,
+          ),
         ];
       }
       case 'faraway': {

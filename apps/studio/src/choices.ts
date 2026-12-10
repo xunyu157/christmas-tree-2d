@@ -48,6 +48,9 @@ export interface SceneChoice {
   snowman: boolean;
   lamp: boolean;
   deer: boolean;
+  cabin: boolean;
+  /** Northern lights. */
+  aurora: boolean;
   /** Colour of the sheet. */
   paper: string | null;
   greet: Greet;
@@ -74,6 +77,8 @@ export const DEFAULT_SCENE: SceneChoice = {
   snowman: false,
   lamp: false,
   deer: false,
+  cabin: false,
+  aurora: false,
   paper: null,
   greet: DEFAULT_GREET,
 };
@@ -107,6 +112,8 @@ export function readScene(value: unknown): SceneChoice {
     snowman: raw.snowman === true,
     lamp: raw.lamp === true,
     deer: raw.deer === true,
+    cabin: raw.cabin === true,
+    aurora: raw.aurora === true,
     paper: colour(raw.paper),
     greet: {
       on: greet.on !== false,
@@ -252,6 +259,7 @@ export function dress(doc: TreeDocument, scene: Drawn, look: TreeLook, registry:
       // Whatever the maker adds to the scene stands behind the tree, in front of what was there.
       if (!own.bokeh && scene.bokeh) behind.push(extra('bokeh', { lights: scene.bokeh }));
       if (scene.stars > 0) behind.push(extra('stars', { count: scene.stars }));
+      if (scene.aurora) behind.push(extra('aurora', {}));
       if (scene.moon) behind.push(extra('moon', {}));
       if (scene.farTrees > 0) behind.push(extra('far-trees', { count: scene.farTrees }));
       if (!own.ground && scene.ground) behind.push(extra('snow-ground', {}));
@@ -259,6 +267,8 @@ export function dress(doc: TreeDocument, scene: Drawn, look: TreeLook, registry:
       const side = doc.seed % 2 === 0 ? 1 : -1;
       // On an upright sheet there is no room beside the tree: they stand at its foot, in front of it.
       const figures = doc.canvas.width < doc.canvas.height * 1.1 ? inFront : behind;
+      // The cabin is a way off: always behind the tree, on the snowman's side, further out.
+      if (scene.cabin) behind.push(extra('cabin', { side }));
       if (scene.deer) figures.push(extra('deer', { side: -side }));
       if (scene.lamp) figures.push(extra('lamp', { side: -side }));
       if (scene.snowman) figures.push(extra('snowman', { side }));

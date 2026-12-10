@@ -26,7 +26,8 @@ import {
 } from './choices';
 import { Customize } from './Customize';
 import { Cover } from './Cover';
-import { play } from './sounds';
+import { encodeGif, type GifFrame } from './gif';
+import { play, ring } from './sounds';
 import { NoteCard } from './NoteCard';
 import { boughs, rehang } from './rehang';
 import { CARD_MAX, CARD_PREFIX, fatten, pack, slim, unpack } from './share';
@@ -148,10 +149,15 @@ const TRAY: readonly TrayItem[] = [
   { key: 'cane', sticker: 'cane', name: '拐杖糖' },
   { key: 'stocking', sticker: 'stocking', name: '圣诞袜' },
   { key: 'gingerbread', sticker: 'gingerbread', name: '姜饼人' },
+  { key: 'snowflake', sticker: 'snowflake', name: '雪花' },
+  { key: 'pinecone', sticker: 'pinecone', name: '松果' },
+  { key: 'candle', sticker: 'candle', name: '蜡烛' },
 ];
 
 /** A finger has to travel this far (px) before a press counts as a drag. */
 const DRAG_SLOP = 7;
+/** Held this long (ms) on the star at the top of the tree, and every lamp lights. */
+const HOLD = 420;
 
 const STORAGE_KEY = 'christmastree-2d:hung:v2';
 /** Ornaments hung when the sheet was upright (800 wide): they sit this much further right on the wide one. */
@@ -206,7 +212,7 @@ function loadHung(): PlacedObject[] {
   }
 }
 
-/** `?seed=123&theme=pixel` pins the picture, which makes a result easy to share or re-check. */
+/** `?seed=123&theme=oil` pins the picture, which makes a result easy to share or re-check. */
 function initialState(themeIds: readonly string[]): { seed: number; theme: string } {
   const query = new URLSearchParams(window.location.search);
   const seed = Number.parseInt(query.get('seed') ?? '', 10);
@@ -357,7 +363,8 @@ export function App() {
       .then((value) => {
         if (cancelled) return;
         const raw = fatten(value);
-        const themeId = typeof raw.t === 'string' && themes.some((t) => t.id === raw.t) ? raw.t : null;
+        // A card made in a look that has since been taken out opens in the one that is left.
+        const themeId = typeof raw.t !== 'string' ? null : themes.some((t) => t.id === raw.t) ? raw.t : 'oil';
         if (!Number.isInteger(raw.s) || themeId === null) throw new Error('not a card');
         setSeed(raw.s as number);
         setTheme(themeId);
@@ -427,6 +434,8 @@ export function App() {
    * (or cannot hand over a file, as inside a chat app) the button is not shown.
    */
   const [filming, setFilming] = useState(false);
+  /** On a phone held upright: whether the buttons kept behind 更多 are out. */
+  const [more, setMore] = useState(false);
   const saveFilm = (): void => {
     const view = viewRef.current;
     if (!view || filming) return;
@@ -498,6 +507,73 @@ export function App() {
   };
 
   /** Save the picture, greeting and all, as an image. */
+  /*
+   * Save the drawing being made as a moving picture: the tree going up in a few
+   * seconds, then held with its greeting. Unlike a film it needs nothing from
+   * the browser, so it works inside a chat app too, where it is held up to be
+   * pressed and saved like a still.
+   */
+  const saveGif = async (): Promise<void> => {
+    const view = viewRef.current;
+    if (!view || filming) return;
+    const scale = Math.min(1, 480 / Math.max(view.canvas.width, view.canvas.height));
+    const width = Math.round(view.canvas.width * scale);
+    const height = Math.round(view.canvas.height * scale);
+    const small = document.createElement('canvas');
+    small.width = width;
+    small.height = height;
+    const pen = small.getContext('2d', { willReadFrequently: true });
+    if (!pen) {
+      setShared({ text: '没能存成动图。' });
+      return;
+    }
+    setFilming(true);
+    setOpened(null);
+    setShared({ text: '正在做动图，稍等几秒…' });
+    // The boil would make every frame differ all over; a moving picture of the drawing is steadier without it.
+    const boiling = view.boil;
+    view.boil = false;
+    try {
+      const STEPS = 44;
+      const frames: GifFrame[] = [];
+      view.seek(0);
+      for (let k = 1; k <= STEPS; k++) {
+        if (viewRef.current !== view) return;
+        view.advanceTo((view.duration * k) / STEPS);
+        view.drawOnto(pen, width, height);
+        // The last frame carries the greeting and stays up.
+        if (k === STEPS) writeGreeting(pen, width, height);
+        frames.push({ pixels: pen.getImageData(0, 0, width, height).data, delay: k === STEPS ? 3200 : 130 });
+        // Let the page breathe between frames.
+        await new Promise((next) => window.setTimeout(next, 0));
+      }
+      const blob = new Blob([encodeGif(frames, width, height) as BlobPart], { type: 'image/gif' });
+      if (mustHoldToSave()) {
+        // A data address and not a blob: chat apps' browsers will only save those.
+        const reader = new FileReader();
+        reader.onload = () => setKeepsake(String(reader.result));
+        reader.readAsDataURL(blob);
+        setShared(null);
+      } else {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'christmas-tree.gif';
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        setShared({ text: '动图存好了。' });
+      }
+    } catch {
+      setShared({ text: '没能存成动图。' });
+    } finally {
+      if (viewRef.current === view) {
+        view.boil = boiling;
+        view.finish();
+      }
+      setFilming(false);
+    }
+  };
+
   const saveImage = (): void => {
     const view = viewRef.current;
     if (!view) return;
@@ -578,10 +654,10 @@ export function App() {
   }, [seed, theme, sheetWidth]);
   const own = useMemo(() => ownOf(base, registry), [base, registry]);
   // Only what changes the painting: moving the greeting about must not repaint the tree.
-  const { snow, bokeh, ground, stars, moon, farTrees, snowman, lamp, deer, paper: sheetColour } = scene;
+  const { snow, bokeh, ground, stars, moon, farTrees, snowman, lamp, deer, cabin, aurora, paper: sheetColour } = scene;
   const drawn = useMemo<Drawn>(
-    () => ({ snow, bokeh, ground, stars, moon, farTrees, snowman, lamp, deer, paper: sheetColour }),
-    [snow, bokeh, ground, stars, moon, farTrees, snowman, lamp, deer, sheetColour],
+    () => ({ snow, bokeh, ground, stars, moon, farTrees, snowman, lamp, deer, cabin, aurora, paper: sheetColour }),
+    [snow, bokeh, ground, stars, moon, farTrees, snowman, lamp, deer, cabin, aurora, sheetColour],
   );
 
   // The tree, with whatever has been hung on it laid over the top.
@@ -744,6 +820,22 @@ export function App() {
     );
   }, [remember]);
 
+  // To whoever receives it: the last of the hidden words found, and the whole picture celebrates.
+  const allFound = viewing && hiddenCount > 0 && foundCount === hiddenCount;
+  useEffect(() => {
+    if (!allFound) return;
+    // A moment for the last words to be read first.
+    const timer = window.setTimeout(() => {
+      const lamps = viewRef.current?.celebrate();
+      if (sound && lamps) {
+        play('finale');
+        ring(lamps);
+      }
+    }, 1100);
+    return () => window.clearTimeout(timer);
+    // Whether sound is on is read when the moment comes; switching it must not set the finale off again.
+  }, [allFound]);
+
   // To whoever receives it: now and then an ornament with words in it gives a glint.
   useEffect(() => {
     if (!viewing || !ready) return;
@@ -879,6 +971,9 @@ export function App() {
    * ornament, which is far smaller than two fingertips.
    */
   const fingers = useRef(new Map<number, { x: number; y: number }>());
+  /** The wait before a press on the star counts as holding it, and whether the lamps are lit by it now. */
+  const holding = useRef(0);
+  const kindled = useRef(false);
   const pinch = useRef<{ id: string; apart: number; turned: number; size: number; rotation: number } | null>(null);
   const between = (): { apart: number; turned: number } => {
     const [a, b] = [...fingers.current.values()];
@@ -913,6 +1008,26 @@ export function App() {
     const object = spot?.object ? hung.find((o) => o.id === spot.object) : undefined;
     setOpened(null);
     press.current = { x: e.clientX, y: e.clientY, ...(object ? { object } : {}) };
+    // The star at the top of the tree, held: every lamp lights, from the top down, until the finger lifts.
+    // Not while the tree is still being drawn: there would be nothing yet to light.
+    if (spot?.kind === 'star' && !spot.object && finished) {
+      window.clearTimeout(holding.current);
+      holding.current = window.setTimeout(() => {
+        if (!press.current) return;
+        kindled.current = true;
+        const lamps = view.kindle();
+        if (sound) ring(lamps);
+      }, HOLD);
+    }
+  };
+
+  /** The finger is off the star, or was never still on it: the lamps it lit die down. */
+  const letGo = (): boolean => {
+    window.clearTimeout(holding.current);
+    if (!kindled.current) return false;
+    kindled.current = false;
+    viewRef.current?.release();
+    return true;
   };
 
   const moveOverSheet = (e: ReactPointerEvent): void => {
@@ -931,6 +1046,8 @@ export function App() {
       return;
     }
     const held = press.current;
+    // A finger that wanders off before the lamps light was not holding the star.
+    if (held && !kindled.current && Math.hypot(e.clientX - held.x, e.clientY - held.y) >= DRAG_SLOP) window.clearTimeout(holding.current);
     if (!held?.object || carrying.current || !finished || viewing) return;
     if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < DRAG_SLOP) return;
     // Lifted off the tree: it leaves the picture and rides with the pointer.
@@ -952,6 +1069,8 @@ export function App() {
     liftFinger(e);
     const held = press.current;
     press.current = null;
+    // Letting go of the star after the lamps lit is the end of that, not a touch as well.
+    if (letGo()) return;
     if (!held || carrying.current) return;
     // A press that never became a drag is a touch: whatever is there answers.
     const at = onSheet(e.clientX, e.clientY);
@@ -1051,6 +1170,9 @@ export function App() {
                 {filming ? '录制中…' : '保存视频'}
               </button>
             )}
+            <button type="button" className="chip" disabled={!finished || filming} onClick={() => void saveGif()}>
+              保存动图
+            </button>
           </div>
           <a className="chip make" href={window.location.pathname}>
             我也做一棵
@@ -1058,6 +1180,7 @@ export function App() {
         </header>
       ) : (
       <header className="toolbar">
+        {themes.length > 1 && (
         <div className="group desk" role="group" aria-label="画风">
           <span className="label">画风</span>
           {themes.map((t) => (
@@ -1072,20 +1195,11 @@ export function App() {
             </button>
           ))}
         </div>
+        )}
 
         <div className="group">
           <button type="button" className="chip" onClick={() => retree(randomSeed(), theme)}>
             换一棵
-          </button>
-          <button
-            type="button"
-            className="chip"
-            onClick={() => {
-              setSigned(false);
-              viewRef.current?.replay();
-            }}
-          >
-            重播
           </button>
           <label className="toggle desk">
             <input type="checkbox" checked={boil} onChange={(e) => setBoil(e.target.checked)} />
@@ -1122,20 +1236,45 @@ export function App() {
             </>
           )}
         </button>
-        <button type="button" className="chip desk" onClick={toggleFull}>
-          全屏
-        </button>
-        <button type="button" className="chip" disabled={!finished} onClick={saveImage}>
-          保存图片
-        </button>
-        {canFilm && (
-          <button type="button" className="chip desk" disabled={!finished || filming} onClick={saveFilm}>
-            {filming ? '录制中…' : '保存视频'}
+        {/* What is wanted less often: in a row on a wide screen, behind 更多 on a phone held upright. */}
+        <div className={more ? 'more open' : 'more'} onClick={() => setMore(false)}>
+          <button
+            type="button"
+            className="chip"
+            onClick={() => {
+              setSigned(false);
+              viewRef.current?.replay();
+            }}
+          >
+            重播
           </button>
-        )}
+          <button type="button" className="chip desk" onClick={toggleFull}>
+            全屏
+          </button>
+          <button type="button" className="chip" disabled={!finished} onClick={saveImage}>
+            保存图片
+          </button>
+          {canFilm && (
+            <button type="button" className="chip desk" disabled={!finished || filming} onClick={saveFilm}>
+              {filming ? '录制中…' : '保存视频'}
+            </button>
+          )}
+          <button type="button" className="chip" disabled={!finished || filming} onClick={() => void saveGif()}>
+            保存动图
+          </button>
+        </div>
         <button type="button" className="chip send" disabled={!finished} onClick={() => void share()}>
           <span className="long">复制分享链接</span>
           <span className="short">分享链接</span>
+        </button>
+        <button
+          type="button"
+          className={more ? 'chip upright active' : 'chip upright'}
+          aria-expanded={more}
+          aria-label="更多"
+          onClick={() => setMore(!more)}
+        >
+          更多
         </button>
 
         <span className="seed" title="同一个种子总是画出同一棵树">
@@ -1201,12 +1340,16 @@ export function App() {
           onPointerLeave={(e) => {
             liftFinger(e);
             press.current = null;
+            letGo();
           }}
           onPointerCancel={(e) => {
             // The browser took the gesture for itself: not a touch.
             liftFinger(e);
             press.current = null;
+            letGo();
           }}
+          // A long press is how the star is held; it must not bring up the browser's own menu.
+          onContextMenu={(e) => e.preventDefault()}
         />
         {greeting && paper && (
           <div className="paper" style={paper} ref={paperRef} aria-hidden={written < 1}>
@@ -1245,6 +1388,7 @@ export function App() {
       {panel && !viewing && !received && (
         <Customize scene={scene} look={look} own={own} onScene={setScene} onLook={setLook} onClose={() => setPanel(false)}>
           <h2>画风</h2>
+          {themes.length > 1 && (
           <div className="swatches" role="group" aria-label="画风">
             {themes.map((t) => (
               <button
@@ -1258,6 +1402,7 @@ export function App() {
               </button>
             ))}
           </div>
+          )}
           <label className="row check">
             <input type="checkbox" checked={boil} onChange={(e) => setBoil(e.target.checked)} />
             线条轻轻抖动

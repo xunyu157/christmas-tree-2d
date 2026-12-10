@@ -44,10 +44,10 @@ describe('registry', () => {
     expect(() =>
       new PluginRegistry().register(definePlugin({ id: 'old', apiVersion: PLUGIN_API_VERSION + 1 })),
     ).toThrow(PluginError);
-    const marker = registry.brush('marker');
+    const oil = registry.brush('oil');
     expect(() =>
       createDefaultRegistry().register(
-        definePlugin({ id: 'dupe', apiVersion: PLUGIN_API_VERSION, brushes: [marker] }),
+        definePlugin({ id: 'dupe', apiVersion: PLUGIN_API_VERSION, brushes: [oil] }),
       ),
     ).toThrow(/already registered/);
     expect(() => registry.brush('nope')).toThrow(PluginError);
@@ -243,17 +243,19 @@ describe('bough-tiers generator', () => {
 });
 
 describe('themes', () => {
-  it('ships the four built-in looks', () => {
-    expect(registry.listThemes().map((t) => t.id)).toEqual(['crayon', 'marker', 'pixel', 'oil']);
+  it('ships the one built-in look', () => {
+    expect(registry.listThemes().map((t) => t.id)).toEqual(['oil']);
     expect(() => registry.theme('nope')).toThrow(PluginError);
     expect(() => createDefaultDocument({ theme: 'nope' })).toThrow(/nope/);
   });
 
   it('puts the scenery a theme brings behind and in front of the tree', () => {
-    const doc = createDefaultDocument({ seed: 4, theme: 'pixel' });
+    const doc = createDefaultDocument({ seed: 4, theme: 'oil' });
     expect(doc.layers.map((l) => (l.type === 'generated' ? l.generator : l.type))).toEqual([
-      'snow-ground',
-      'classic-tiers',
+      'bokeh',
+      'snow-mound',
+      'bough-tiers',
+      'mist',
       'snowfall',
     ]);
     expect(parseDocument(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
@@ -267,7 +269,7 @@ describe('themes', () => {
 });
 
 describe('buildScene', () => {
-  it.each(['marker', 'crayon', 'pixel', 'oil'])('builds a drawable scene in the %s theme', (theme) => {
+  it.each(['oil'])('builds a drawable scene in the %s theme', (theme) => {
     const scene = buildScene(createDefaultDocument({ seed: 5, theme }), registry);
     expect(scene.ribbons.length).toBeGreaterThan(20);
     expect(scene.duration).toBeGreaterThan(1000);
@@ -287,15 +289,8 @@ describe('buildScene', () => {
     }
   });
 
-  it('draws outlines before it colours them in', () => {
-    const scene = buildScene(createDefaultDocument({ seed: 5 }), registry);
-    const firstPaint = scene.ribbons.findIndex((r) => r.ribbon.layer === 'paint');
-    expect(scene.ribbons.slice(0, firstPaint).every((r) => r.ribbon.layer === 'line')).toBe(true);
-    expect(scene.ribbons.slice(firstPaint).every((r) => r.ribbon.layer === 'paint')).toBe(true);
-  });
-
   it('gives the same scene for the same document, and a different one for another seed', () => {
-    for (const theme of ['crayon', 'pixel', 'oil']) {
+    for (const theme of ['oil']) {
       const doc = createDefaultDocument({ seed: 8, theme });
       expect(buildScene(doc, registry)).toEqual(buildScene(doc, registry));
       expect(buildScene(doc, registry).ribbons).not.toEqual(
@@ -308,31 +303,6 @@ describe('buildScene', () => {
     const doc = createDefaultDocument();
     doc.theme.brush = 'airbrush';
     expect(() => buildScene(doc, registry)).toThrow(/airbrush/);
-  });
-});
-
-describe('pixel brush', () => {
-  const scene = buildScene(createDefaultDocument({ seed: 5, theme: 'pixel' }), registry);
-
-  it('puts every square exactly on the grid', () => {
-    const size = scene.surface.pixel!;
-    expect(size).toBe(5);
-    const onGrid = (v: number): boolean => Math.abs(((v / size) % 1) - 0.5) < 1e-6;
-    const squares = scene.ribbons.filter((r) => r.ribbon.layer !== 'glow');
-    expect(squares.length).toBeGreaterThan(500);
-    for (const { ribbon } of squares) {
-      for (const p of ribbon.points) {
-        expect(onGrid(p.x)).toBe(true);
-        expect(onGrid(p.y)).toBe(true);
-        expect(p.halfWidth).toBe(size / 2);
-      }
-      expect(ribbon.material.softness).toBe(0);
-    }
-  });
-
-  it('holds still instead of boiling, and lights its garland', () => {
-    expect(scene.surface.boil).toBe(0);
-    expect(scene.ribbons.some((r) => r.ribbon.layer === 'glow')).toBe(true);
   });
 });
 
@@ -447,7 +417,7 @@ describe('figures in the snow', () => {
   };
 
   it('stand on the sheet, on the side asked for, clear of the tree, the same every time', () => {
-    for (const id of ['snowman', 'lamp', 'deer']) {
+    for (const id of ['snowman', 'lamp', 'deer', 'cabin']) {
       for (const side of [-1, 1]) {
         const blueprint = make(id, side);
         expect(make(id, side)).toEqual(blueprint);
@@ -466,7 +436,7 @@ describe('figures in the snow', () => {
 
   it('stand smaller, in the corners, on an upright sheet with no room beside the tree', () => {
     const sheet = { width: 800, height: 1000 };
-    for (const id of ['snowman', 'lamp', 'deer']) {
+    for (const id of ['snowman', 'lamp', 'deer', 'cabin']) {
       for (const side of [-1, 1]) {
         const wide = boundsOf(make(id, side).fills.flatMap((fill) => fill.rings[0]!));
         const fills = make(id, side, 5, sheet).fills;
@@ -492,8 +462,8 @@ describe('figures in the snow', () => {
     }));
     const dressed = { ...doc, layers: [...extra, ...doc.layers] };
     const added = findHotspots(dressed, registry).length - findHotspots(doc, registry).length;
-    // Three snowballs, the lamp's light, the deer.
-    expect(added).toBe(5);
+    // Three snowballs and the hat, the lamp's light, the deer.
+    expect(added).toBe(6);
     for (const theme of registry.listThemes()) {
       const plain = createDefaultDocument({ seed: 7, theme: theme.id });
       const scene = buildScene({ ...plain, layers: [...extra, ...plain.layers] }, registry);
@@ -591,8 +561,8 @@ describe('hung ornaments', () => {
   });
 
   it('paints every ornament in the tray in every look, as something that can be touched', () => {
-    const kinds = ['light', 'star', 'bow', 'bell', 'gift', 'cane', 'stocking', 'gingerbread'];
-    for (const theme of ['oil', 'crayon', 'marker', 'pixel']) {
+    const kinds = ['light', 'star', 'bow', 'bell', 'gift', 'cane', 'stocking', 'gingerbread', 'snowflake', 'pinecone', 'candle'];
+    for (const theme of ['oil']) {
       const bare = buildScene(hang(theme, []), registry);
       kinds.forEach((sticker, i) => {
         const size = registry.sticker(sticker).size;
@@ -605,8 +575,106 @@ describe('hung ornaments', () => {
     }
   });
 
+  it('answers from the flame when a candle is touched, wherever the candle is turned', () => {
+    const candle = { id: 'c', sticker: 'candle', x: 600, y: 500, size: 92, seed: 3 };
+    const upright = buildScene(hang('oil', [candle]), registry).hotspots.find((h) => h.object === 'c')!;
+    expect(upright.kind).toBe('light');
+    expect(upright.focus!.center.y).toBeLessThan(480);
+    const onItsSide = buildScene(hang('oil', [{ ...candle, rotation: Math.PI / 2 }]), registry).hotspots.find((h) => h.object === 'c')!;
+    expect(onItsSide.focus!.center.x).toBeGreaterThan(620);
+  });
+
   it('fails clearly for an ornament that is not installed', () => {
     expect(() => buildScene(hang('oil', [{ ...bow, sticker: 'nope' }]), registry)).toThrow(PluginError);
+  });
+});
+
+describe('things that move when touched', () => {
+  const spots = (generator: string) => {
+    const doc = createDefaultDocument({ seed: 7, theme: 'oil' });
+    const layer = { type: 'generated' as const, generator, params: { side: 1 }, seed: 300 };
+    const before = findHotspots(doc, registry).length;
+    return findHotspots({ ...doc, layers: [...doc.layers, layer] }, registry).slice(before);
+  };
+
+  it('a snowman answers from its hat, whichever part of it is touched', () => {
+    const snowman = spots('snowman');
+    expect(snowman.map((s) => s.kind)).toEqual(['hop', 'hop', 'hop', 'hop']);
+    const hat = snowman[0]!.focus!;
+    for (const spot of snowman) expect(spot.focus).toEqual(hat);
+    // The hat is above every snowball.
+    expect(hat.center.y).toBeLessThan(Math.min(...snowman.slice(0, 3).map((s) => s.center.y)));
+  });
+
+  it('a deer answers from its head, and a cabin from its window', () => {
+    const [deer] = spots('deer');
+    expect(deer!.kind).toBe('nod');
+    expect(deer!.focus!.center.y).toBeLessThan(deer!.center.y);
+    const cabin = spots('cabin');
+    expect(cabin.map((s) => s.kind)).toEqual(['window']);
+  });
+
+  it('a hat hops upwards and comes to rest; a head lifts; a window goes dark and lights again', () => {
+    const fx = new Effects();
+    fx.hop({ x: 100, y: 100 }, 40);
+    let highest = 0;
+    for (let t = 0; t < 400; t += 16) {
+      fx.step(16);
+      const [, , , across, down, squash] = fx.poke();
+      expect(across).toBe(0);
+      expect(squash).toBe(1);
+      highest = Math.min(highest, down);
+    }
+    expect(highest).toBeLessThan(-8);
+    for (let t = 0; t < 3000; t += 16) fx.step(16);
+    expect(fx.active).toBe(false);
+
+    fx.nod({ x: 100, y: 100 }, 24);
+    for (let t = 0; t < 200; t += 16) fx.step(16);
+    expect(fx.poke()[4]).toBeLessThan(-2);
+    for (let t = 0; t < 3000; t += 16) fx.step(16);
+    expect(fx.poke()).toEqual([0, 0, 0, 0, 0, 0]);
+
+    fx.blink({ x: 50, y: 50 }, 15, [1, 0.9, 0.6]);
+    for (let t = 0; t < 200; t += 16) fx.step(16);
+    expect(fx.shade()[3]).toBeGreaterThan(0.8);
+    expect(fx.ribbons()).toEqual([]);
+    for (let t = 0; t < 500; t += 16) fx.step(16);
+    // Back on, with a flare.
+    expect(fx.shade()[3]).toBe(0);
+    expect(fx.ribbons().length).toBeGreaterThan(5);
+    for (let t = 0; t < 4000; t += 16) fx.step(16);
+    expect(fx.active).toBe(false);
+  });
+
+  it('lamps light one after another, stay alight while held, and die down when let go', () => {
+    const fx = new Effects();
+    const lamps = [0, 1, 2, 3].map((i) => ({ center: { x: 100, y: 100 + i * 50 }, radius: 10, color: [1, 1, 1] as [number, number, number] }));
+    const waits = fx.kindle(lamps);
+    expect(waits[0]).toBe(0);
+    for (let i = 1; i < waits.length; i++) expect(waits[i]!).toBeGreaterThan(waits[i - 1]!);
+    fx.step(16);
+    const first = fx.ribbons().length;
+    expect(first).toBeGreaterThan(0);
+    for (let t = 0; t < 6000; t += 16) fx.step(16);
+    // Still alight long after: nothing has let them go.
+    expect(fx.active).toBe(true);
+    expect(fx.ribbons().length).toBe(8);
+    fx.release();
+    for (let t = 0; t < 2500; t += 16) fx.step(16);
+    expect(fx.active).toBe(false);
+  });
+
+  it('a shower sends shooting stars across the sky one after another, then is over', () => {
+    const fx = new Effects();
+    fx.shower(1778, 1000, 5);
+    fx.step(16);
+    const early = fx.ribbons().length;
+    for (let t = 0; t < 1200; t += 16) fx.step(16);
+    expect(fx.ribbons().length).toBeGreaterThan(early);
+    for (const ribbon of fx.ribbons()) expect(ribbon.layer).toBe('glow');
+    for (let t = 0; t < 8000; t += 16) fx.step(16);
+    expect(fx.active).toBe(false);
   });
 });
 
@@ -664,7 +732,7 @@ describe('effects', () => {
     }
     expect(most).toBeGreaterThan(3);
     for (let t = 0; t < 3000; t += 16) fx.step(16);
-    expect(fx.poke()).toEqual([0, 0, 0, 0]);
+    expect(fx.poke()).toEqual([0, 0, 0, 0, 0, 0]);
     fx.light({ x: 1, y: 1 }, 10, [1, 1, 1]);
     fx.clear();
     expect(fx.active).toBe(false);

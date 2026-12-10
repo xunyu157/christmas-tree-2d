@@ -15,10 +15,11 @@ import { schedule, type ScheduledRibbon, type StrokeGroup } from '../timeline/sc
  * A part of the picture that answers when it is touched.
  *
  * `light` is a bauble or a lamp, `star` the star, `foliage` a tier of the
- * tree, and `thing` any other object hung on it.
+ * tree, and `thing` any other object hung on it. `hop`, `nod` and `window`
+ * are things standing in the snow that move or go dark for a moment.
  */
 export interface Hotspot {
-  kind: 'light' | 'star' | 'foliage' | 'thing';
+  kind: 'light' | 'star' | 'foliage' | 'thing' | 'hop' | 'nod' | 'window';
   /** Set when this is an object placed by hand: its id in the document. */
   object?: string;
   center: Vec2;
@@ -26,6 +27,8 @@ export interface Hotspot {
   radius: number;
   /** Its outline, where being inside the circle is not enough (a tier of the tree). */
   ring?: Vec2[];
+  /** Where its answer shows, when that is not the middle of it. */
+  focus?: { center: Vec2; radius: number };
   color: Rgb;
 }
 
@@ -99,8 +102,9 @@ function spotsOf(blueprint: TreeBlueprint, colorOf: (ref: string) => Rgb): Hotsp
       radius:
         kind === 'foliage'
           ? Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 2
-          : Math.max(Math.sqrt(polygonArea(ring) / Math.PI), kind === 'light' ? 14 : 0),
+          : Math.max(Math.sqrt(polygonArea(ring) / Math.PI), kind === 'light' || kind === 'window' ? 14 : 0),
       ...(kind === 'foliage' ? { ring } : {}),
+      ...(fill.focus ? { focus: fill.focus } : {}),
       color: colorOf(fill.color),
     });
   }
@@ -206,9 +210,14 @@ export function buildScene(doc: TreeDocument, registry: PluginRegistry): Scene {
           center: { x: item.x, y: item.y },
           radius: item.size / 2,
         };
+        // The part of it that answers a touch, if it has one: the flame of a candle.
+        const lively = blueprint.fills.find((fill) => fill.touch !== undefined)?.rings[0];
         hotspots.push({
           kind: sticker.reacts ?? 'thing',
           object: item.id,
+          ...(lively && lively.length >= 3
+            ? { focus: { center: centerOf(lively), radius: Math.sqrt(polygonArea(lively) / Math.PI) } }
+            : {}),
           center: around.center,
           // Generous: a small thing should still be easy to pick up with a finger.
           radius: Math.max(around.radius, 16),

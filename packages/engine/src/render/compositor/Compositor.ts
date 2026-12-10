@@ -45,6 +45,8 @@ export class Compositor {
           uLook: { value: new Float32Array([1, 0, 0, 0]), type: 'vec4<f32>' },
           uMist: { value: new Float32Array([0, 0, 0, 0]), type: 'vec4<f32>' },
           uPoke: { value: new Float32Array([0, 0, 0, 0]), type: 'vec4<f32>' },
+          uShove: { value: new Float32Array([0, 0, 0, 0]), type: 'vec4<f32>' },
+          uShade: { value: new Float32Array([0, 0, 0, 0]), type: 'vec4<f32>' },
         },
       },
     });
@@ -75,7 +77,7 @@ export class Compositor {
     this.uniforms.uPaintFinish = finishVector(surface.paint);
     this.uniforms.uLook = new Float32Array([
       surface.glow ?? 1,
-      Math.max(0, surface.pixel ?? 0),
+      0,
       surface.relief ?? 0,
       surface.vignette ?? 0,
     ]);
@@ -87,9 +89,18 @@ export class Compositor {
     this.uniforms.uBoil = new Float32Array([lineShove, paintShove, offsetX, offsetY]);
   }
 
-  /** Shake the painting round `(x, y)` out to `radius`, by `shove` document units sideways. */
-  setPoke(x: number, y: number, radius: number, shove: number): void {
-    this.uniforms.uPoke = new Float32Array([x, y, radius, shove]);
+  /**
+   * Shove the painting round `(x, y)` by `(shoveX, shoveY)` document units, most at the centre and
+   * fading out to `radius` across; `squash` is how tall the patch is next to how wide.
+   */
+  setPoke(x: number, y: number, radius: number, shoveX: number, shoveY: number, squash: number): void {
+    this.uniforms.uPoke = new Float32Array([x, y, radius, squash]);
+    this.uniforms.uShove = new Float32Array([shoveX, shoveY, 0, 0]);
+  }
+
+  /** Darken the picture round `(x, y)` out to `radius`; `amount` 1 puts it out altogether. */
+  setShade(x: number, y: number, radius: number, amount: number): void {
+    this.uniforms.uShade = new Float32Array([x, y, radius, amount]);
   }
 
   destroy(): void {

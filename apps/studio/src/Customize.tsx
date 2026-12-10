@@ -193,6 +193,8 @@ export function Customize({ scene, look, own, onScene, onLook, onClose, children
             ['snowman', '雪人'],
             ['lamp', '路灯'],
             ['deer', '小鹿'],
+            ['cabin', '小木屋'],
+            ['aurora', '极光'],
           ] as const
         ).map(([key, name]) => (
           <label className="row check" key={key}>

@@ -80,11 +80,9 @@ export type { Hotspot, Scene } from './core/scene/buildScene';
 export {
   builtinPlugin,
   builtinThemes,
-  classicPalette,
   createDefaultDocument,
   createDefaultRegistry,
   frostedNightPalette,
-  winterNightPalette,
 } from './builtin/index';
 export type { DefaultDocumentOptions } from './builtin/index';
 

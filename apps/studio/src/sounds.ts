@@ -5,7 +5,7 @@
  */
 
 /** What was touched. */
-export type Sound = 'light' | 'star' | 'foliage' | 'thing' | 'sky' | 'snow' | 'open';
+export type Sound = 'light' | 'star' | 'foliage' | 'thing' | 'sky' | 'snow' | 'open' | 'hop' | 'nod' | 'window' | 'finale';
 
 /** C major pentatonic from C5 up: any of these sound well together, in any order. */
 const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98];
@@ -102,6 +102,27 @@ export function play(sound: Sound, height = 0.5): void {
     case 'snow':
       rustle(ctx, to, now, 900, 0.3, 0.7);
       break;
+    case 'hop':
+      // A hat that jumps three times, each less than the last: three soft thumps going down.
+      [0, 0.29, 0.57].forEach((wait, k) => rustle(ctx, to, now + wait, 620 - k * 110, 0.14, 0.7 - k * 0.2));
+      bell(ctx, to, note(6), now, 0.3, 0.5);
+      break;
+    case 'nod':
+      // A little harness bell, twice, as the ears shake.
+      bell(ctx, to, note(7), now + 0.42, 0.4, 0.5);
+      bell(ctx, to, note(8), now + 0.52, 0.35, 0.5);
+      rustle(ctx, to, now, 1500, 0.2, 0.25);
+      break;
+    case 'window':
+      // Off with a click, on again with a warm note.
+      rustle(ctx, to, now, 2400, 0.05, 0.5);
+      bell(ctx, to, note(2), now + 0.5, 0.6, 1.4);
+      break;
+    case 'finale':
+      // Up the scale and a chord held at the top.
+      [0, 2, 4, 5, 7, 8].forEach((i, k) => bell(ctx, to, note(i), now + k * 0.12, 0.6, 1.6));
+      [4, 6, 8].forEach((i) => bell(ctx, to, note(i), now + 0.95, 0.5, 2.8));
+      break;
     case 'sky': {
       // A falling glide with a little sparkle at the start.
       const tone = ctx.createOscillator();
@@ -117,5 +138,23 @@ export function play(sound: Sound, height = 0.5): void {
       bell(ctx, to, note(8), now, 0.35, 0.7);
       break;
     }
+  }
+}
+
+/**
+ * A small bell for each lamp as it lights, `wait` ms from now. `height` is how
+ * far up the sheet the lamp is: the lamps at the top ring highest, so lighting
+ * the tree from the top down runs down the scale.
+ */
+export function ring(lamps: readonly { wait: number; height: number }[]): void {
+  const audio = ready();
+  if (!audio) return;
+  const { ctx, out: to } = audio;
+  const now = ctx.currentTime + 0.01;
+  // Many lamps at once must not be louder than one.
+  const loud = Math.min(0.55, 2.2 / Math.max(1, Math.sqrt(lamps.length)));
+  for (const lamp of lamps) {
+    const step = Math.max(0, Math.min(SCALE.length - 1, Math.round(lamp.height * (SCALE.length - 1))));
+    bell(ctx, to, SCALE[step] ?? 880, now + lamp.wait / 1000, loud, 1.1);
   }
 }

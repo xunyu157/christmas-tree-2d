@@ -33,7 +33,7 @@ interface Pulse {
   strength: number;
 }
 
-/** A patch of the picture shaken from side to side. */
+/** A patch of the picture moved about: wagged from side to side, hopped up and down, or nodded. */
 interface Shake {
   x: number;
   y: number;
@@ -41,7 +41,41 @@ interface Shake {
   age: number;
   life: number;
   amount: number;
+  mode: 'wag' | 'hop' | 'nod';
 }
+
+/** A lamp kept alight for as long as it is held. */
+interface Lit {
+  x: number;
+  y: number;
+  radius: number;
+  color: Rgb;
+  /** Below zero while it waits its turn. */
+  age: number;
+  /** How long since it was let go, in ms; undefined while it is held. */
+  fading: number | undefined;
+}
+
+/** A patch gone dark for a moment. */
+interface Shade {
+  x: number;
+  y: number;
+  radius: number;
+  age: number;
+  life: number;
+}
+
+/** A lamp to kindle: where it is, how big, what colour. */
+export interface Lamp {
+  center: Vec2;
+  radius: number;
+  color: Rgb;
+}
+
+/** How long a kindled lamp takes to die down once let go, in ms. */
+const DIE_DOWN = 1500;
+/** Lamps held alight are let go by themselves after this long, in case the finger never lifts. */
+const HELD_AT_MOST = 20_000;
 
 const WHITE: Rgb = [1, 1, 1];
 
@@ -55,12 +89,24 @@ export class Effects {
   private sparks: Spark[] = [];
   private pulses: Pulse[] = [];
   private shake: Shake | undefined;
+  private shadow: Shade | undefined;
+  private lit: Lit[] = [];
+  /** Things set to happen a little later, by this clock (ms). */
+  private later: { at: number; run: () => void }[] = [];
+  private clock = 0;
   /** Its own stream of randomness: reactions are play, not part of the reproducible picture. */
   private readonly rng = createRng(0x51a7);
 
   /** True while anything is still moving or glowing. */
   get active(): boolean {
-    return this.sparks.length > 0 || this.pulses.length > 0 || this.shake !== undefined;
+    return (
+      this.sparks.length > 0 ||
+      this.pulses.length > 0 ||
+      this.shake !== undefined ||
+      this.shadow !== undefined ||
+      this.lit.length > 0 ||
+      this.later.length > 0
+    );
   }
 
   /** A lamp touched: it flares, and a few sparks drop from it. */
@@ -123,7 +169,7 @@ export class Effects {
       if (p.x > maxX) maxX = p.x;
     }
     const half = Math.max(1, (maxX - minX) / 2);
-    this.shake = { x: center.x, y: center.y, radius: half * 1.05, age: 0, life: 900, amount: Math.min(18, 7 + half * 0.034) };
+    this.shake = { x: center.x, y: center.y, radius: half * 1.05, age: 0, life: 900, amount: Math.min(18, 7 + half * 0.034), mode: 'wag' };
 
     // Snow slides off the underside of the bough, most of it near the finger.
     const low = ring.filter((p) => p.y > center.y);
@@ -177,7 +223,70 @@ export class Effects {
     }
   }
 
-  /** Move everything on by `dt` ms and drop what has burnt out. */
+  /** A hat knocked: it jumps, lands, jumps a little less, and the snow on it comes off. */
+  hop(center: Vec2, radius: number): void {
+    this.shake = { x: center.x, y: center.y, radius, age: 0, life: 1000, amount: Math.min(30, radius * 0.6), mode: 'hop' };
+    for (let i = 0; i < 18; i++) {
+      this.sparks.push({
+        x: center.x + this.rng.normal(0, radius * 0.45),
+        y: center.y - radius * 0.2 + this.rng.normal(0, radius * 0.2),
+        vx: this.rng.normal(0, 0.06),
+        vy: -this.rng.range(0.05, 0.2),
+        age: -this.rng.range(60, 220), // shaken loose as it leaves the head
+        life: this.rng.range(700, 1300),
+        size: this.rng.range(2.2, 4.6),
+        color: WHITE,
+        gravity: 0.0005,
+        drag: 0.0016,
+        trail: 18,
+      });
+    }
+  }
+
+  /** A creature touched: its head comes up, then it shakes its ears. */
+  nod(center: Vec2, radius: number): void {
+    this.shake = { x: center.x, y: center.y, radius, age: 0, life: 1150, amount: Math.min(16, radius * 0.32), mode: 'nod' };
+  }
+
+  /** A lit window touched: the light goes out, and comes on again with a flare. */
+  blink(center: Vec2, radius: number, color: Rgb): void {
+    this.shadow = { x: center.x, y: center.y, radius: radius * 4.2, age: 0, life: 620 };
+    this.later.push({ at: this.clock + 500, run: () => this.light(center, radius, color) });
+  }
+
+  /**
+   * Light the lamps one after another, in the order given, and keep them
+   * alight until `release`. Returns how long after now each one catches, in ms.
+   */
+  kindle(lamps: readonly Lamp[]): number[] {
+    const gap = Math.min(95, 1700 / Math.max(1, lamps.length));
+    return lamps.map((lamp, i) => {
+      const wait = i * gap;
+      this.lit.push({ x: lamp.center.x, y: lamp.center.y, radius: lamp.radius, color: lamp.color, age: -wait, fading: undefined });
+      return wait;
+    });
+  }
+
+  /** Let the kindled lamps die down. */
+  release(): void {
+    for (const lamp of this.lit) lamp.fading ??= 0;
+  }
+
+  /** Shooting stars, one after another, across the top of the sheet. */
+  shower(sheetWidth: number, sheetHeight: number, count = 7): void {
+    let at = this.clock;
+    for (let i = 0; i < count; i++) {
+      const from = { x: sheetWidth * this.rng.range(0.08, 0.92), y: sheetHeight * this.rng.range(0.04, 0.3) };
+      this.later.push({ at, run: () => this.shootingStar(from, sheetHeight) });
+      at += this.rng.range(240, 460);
+    }
+  }
+
+  /** Do `run` after `wait` ms of the effects' own clock. */
+  after(wait: number, run: () => void): void {
+    this.later.push({ at: this.clock + wait, run });
+  }
+
   /** The empty sky touched: a shooting star sets off from there, leaving a little dust behind it. */
   shootingStar(at: Vec2, sheetHeight: number): void {
     const way = this.rng.chance(0.5) ? 1 : -1;
@@ -230,7 +339,45 @@ export class Effects {
     }
   }
 
+  /** Move everything on by `dt` ms and drop what has burnt out. */
   step(dt: number): void {
+    this.clock += dt;
+    if (this.later.length > 0) {
+      const due = this.later.filter((item) => item.at <= this.clock);
+      this.later = this.later.filter((item) => item.at > this.clock);
+      for (const item of due) item.run();
+    }
+    for (const lamp of this.lit) {
+      const before = lamp.age;
+      lamp.age += dt;
+      // The moment it catches, it spits a few sparks.
+      if (before < 0 && lamp.age >= 0) {
+        for (let i = 0; i < 5; i++) {
+          const angle = this.rng.range(0, Math.PI * 2);
+          const speed = this.rng.range(0.08, 0.26);
+          this.sparks.push({
+            x: lamp.x,
+            y: lamp.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 0.04,
+            age: 0,
+            life: this.rng.range(500, 950),
+            size: this.rng.range(2.4, 4.6),
+            color: this.rng.chance(0.5) ? WHITE : mixColor(lamp.color, WHITE, 0.5),
+            gravity: 0.0004,
+            drag: 0.0018,
+            trail: 36,
+          });
+        }
+      }
+      if (lamp.fading !== undefined) lamp.fading += dt;
+      else if (lamp.age > HELD_AT_MOST) lamp.fading = 0;
+    }
+    this.lit = this.lit.filter((lamp) => lamp.fading === undefined || lamp.fading < DIE_DOWN);
+    if (this.shadow) {
+      this.shadow.age += dt;
+      if (this.shadow.age >= this.shadow.life) this.shadow = undefined;
+    }
     for (const s of this.sparks) {
       s.age += dt;
       if (s.age < 0) continue; // still waiting to let go
@@ -254,16 +401,42 @@ export class Effects {
     this.sparks = [];
     this.pulses = [];
     this.shake = undefined;
+    this.shadow = undefined;
+    this.lit = [];
+    this.later = [];
   }
 
-  /** How the painting is shoved about this instant: centre, reach, and the sideways shove in document units. */
-  poke(): readonly [x: number, y: number, radius: number, shove: number] {
+  /**
+   * How the painting is shoved about this instant: centre, reach, the shove
+   * across and down in document units, and how tall the patch is next to how wide.
+   */
+  poke(): readonly [x: number, y: number, radius: number, shoveX: number, shoveY: number, squash: number] {
     const s = this.shake;
+    if (!s) return [0, 0, 0, 0, 0, 0];
+    const t = s.age / s.life;
+    if (s.mode === 'hop') {
+      // Up, down, and up again not so far: three hops and a bit before it is still.
+      return [s.x, s.y, s.radius, 0, -s.amount * Math.abs(Math.sin(s.age * 0.011)) * (1 - t) ** 2, 1];
+    }
+    if (s.mode === 'nod') {
+      // The head comes up and settles; half way through, a quick shake of the ears.
+      const lift = -s.amount * Math.sin(Math.min(1, t * 2.2) * Math.PI) * (1 - t);
+      const flick = t > 0.4 ? s.amount * 0.5 * Math.sin(s.age * 0.075) * (1 - t) * Math.min(1, (t - 0.4) * 6) : 0;
+      return [s.x, s.y, s.radius, flick, lift, 1];
+    }
+    // A quick wag that dies away, dipping a little as it goes.
+    const shove = s.amount * Math.sin(s.age * 0.034) * (1 - t) ** 2;
+    return [s.x, s.y, s.radius, shove, -Math.abs(shove) * 0.3, 0.42];
+  }
+
+  /** The patch put in the dark this instant: centre, reach, and how dark (0–1). */
+  shade(): readonly [x: number, y: number, radius: number, amount: number] {
+    const s = this.shadow;
     if (!s) return [0, 0, 0, 0];
     const t = s.age / s.life;
-    // A quick wag that dies away.
-    const shove = s.amount * Math.sin(s.age * 0.034) * (1 - t) ** 2;
-    return [s.x, s.y, s.radius, shove];
+    // Out at once, back on a little more slowly.
+    const amount = 0.9 * Math.min(1, t / 0.12) * Math.min(1, (1 - t) / 0.25);
+    return [s.x, s.y, s.radius, amount];
   }
 
   /** The light to draw this instant. */
@@ -283,6 +456,29 @@ export class Effects {
         material: { color: p.color, softness: 1, roughness: 0, streak: 0 },
         seed: 1,
       });
+    }
+    for (const lamp of this.lit) {
+      if (lamp.age < 0) continue;
+      // Up quickly, a slow breath while it is held, down slowly once it is let go.
+      const up = Math.min(1, lamp.age / 260);
+      const down = lamp.fading === undefined ? 1 : Math.max(0, 1 - lamp.fading / DIE_DOWN) ** 1.6;
+      const level = up * down * (0.8 + 0.2 * Math.sin(lamp.age * 0.006 + lamp.x));
+      const tint = mixColor(lamp.color, WHITE, 0.35);
+      for (const [reach, color, flow] of [
+        [8.5, tint, 0.42],
+        [3.6, WHITE, 0.85],
+      ] as const) {
+        const point = { x: lamp.x, y: lamp.y, halfWidth: lamp.radius * reach, flow: flow * level };
+        out.push({
+          layer: 'glow',
+          points: [
+            { ...point, t: 0 },
+            { ...point, t: 1 },
+          ],
+          material: { color, softness: 1, roughness: 0, streak: 0 },
+          seed: 1,
+        });
+      }
     }
     for (const s of this.sparks) {
       if (s.age < 0) continue;
